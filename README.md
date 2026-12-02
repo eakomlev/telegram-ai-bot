@@ -15,7 +15,7 @@
    cp .env.example .env
    ```
 
-   Заполните `TELEGRAM_BOT_TOKEN`, `OPENAI_API_KEY`, задайте свой `POSTGRES_PASSWORD`. Не публикуйте `.env` и ключи.
+   Заполните `TELEGRAM_BOT_TOKEN`, задайте свой `POSTGRES_PASSWORD` и либо `OPENAI_API_KEY`, либо `AI_PROVIDER=grok` вместе с `GROK_API_KEY`. Не публикуйте `.env` и ключи.
 5. Запуск:
 
    ```bash
@@ -36,7 +36,7 @@ src/
   index.ts                 # grammY-бот, команды, wiring
   config.ts                # Zod + env
   core/                    # db, migrate.ts + migrations/, очереди AI/media, process, status, moscow-time
-  ai/                      # OpenAI-вызовы, usage/$, openai-costs (Admin API /costs + usage tokens)
+  ai/                      # OpenAI-совместимые вызовы (OpenAI или xAI), usage/$, openai-costs (Admin API /costs + usage tokens)
   chat/                    # настройки, контекст, память чата, снимки участников, chat GC и /check_chats
   summary/                 # выборка и нарезка текста для саммари
   mention/                 # @упоминания и reply-to-bot
@@ -133,7 +133,7 @@ Inline-меню только для админов: саммари только 
 
 `/stats` в личке владельца — итог за всё время: сколько групп бот ещё знает (отрицательные `chat_id` из сообщений, настроек, usage, снимков участников, памяти и очередей) и сумма последних снимков `chat_member_snapshots` по этим группам. Человек в двух группах считается дважды; группа без снимка добавляет 0. Ниже список чатов: название (`id`), число участников, сумма prompt+completion токенов за срок хранения usage. Без оценки $. Личные чаты в итог не входят.
 
-`/costs` в личке владельца — сумма из Admin API `GET /v1/organization/costs` и токены completions из `GET /v1/organization/usage/completions` за текущий календарный месяц Europe/Moscow (MTD). Нужен отдельный `OPENAI_ADMIN_API_KEY` (не `OPENAI_API_KEY`); `OPENAI_BASE_URL` для этих запросов не используется.
+`/costs` в личке владельца — сумма из Admin API `GET /v1/organization/costs` и токены completions из `GET /v1/organization/usage/completions` за текущий календарный месяц Europe/Moscow (MTD). Нужен отдельный `OPENAI_ADMIN_API_KEY` (не `OPENAI_API_KEY`); `OPENAI_BASE_URL` для этих запросов не используется. При `AI_PROVIDER=grok` команда не вызывает Admin API и пишет, что биллинг организации только у OpenAI; оценка остаётся в `/usage`.
 
 ## Полный каталог конфигурации
 
@@ -144,7 +144,7 @@ Inline-меню только для админов: саммари только 
 | Переменная | По умолчанию | Назначение |
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | — | Токен Bot API |
-| `OPENAI_API_KEY` | — | Ключ OpenAI |
+| `OPENAI_API_KEY` | — | обязателен при `AI_PROVIDER=openai`; при `grok` может быть пустым |
 | `POSTGRES_PASSWORD` | — | Пароль Postgres в Compose |
 | `ALLOWED_CHAT_IDS` | пусто | CSV отрицательных group id; пусто — все группы (только для доверенного использования) |
 | `OWNER_USER_ID` | пусто | Telegram user id владельца для `/stats`, `/costs`, `/memory_refresh`, `/check_chats` и `/news_preview` |
@@ -165,6 +165,21 @@ Inline-меню только для админов: саммари только 
 | `OPENAI_INPUT_USD_PER_1M_TOKENS` | `2` | Оценка $ input для записи usage (не биллинг) |
 | `OPENAI_OUTPUT_USD_PER_1M_TOKENS` | `10` | Оценка $ output для записи usage |
 | `OPENAI_IMAGE_USD` | `0.011` | Оценка $ за одну картинку для записи usage |
+
+### Grok (xAI)
+
+| Переменная | По умолчанию | Назначение |
+| --- | --- | --- |
+| `AI_PROVIDER` | `openai` | `openai` или `grok` — один переключатель для всех вызовов модели |
+| `GROK_API_KEY` | пусто | Ключ xAI; обязателен только при `AI_PROVIDER=grok` |
+| `GROK_BASE_URL` | `https://api.x.ai/v1` | OpenAI-совместимый endpoint xAI |
+| `GROK_MODEL` | `grok-4.7` | Саммари, mentions, gif, автоответ |
+| `GROK_NEWS_MODEL` | пусто | Модель новостей; пусто → `GROK_MODEL` |
+| `GROK_CHAT_MEMORY_MODEL` | пусто | Модель ночной памяти; пусто → `GROK_MODEL` |
+| `GROK_IMAGE_MODEL` | `grok-imagine-image-2.0` | Генерация картинок |
+| `GROK_INPUT_USD_PER_1M_TOKENS` | `2` | Оценка $ input для записи usage |
+| `GROK_OUTPUT_USD_PER_1M_TOKENS` | `6` | Оценка $ output для записи usage |
+| `GROK_IMAGE_USD` | `0.04` | Оценка $ за одну картинку для записи usage |
 
 ### Postgres
 

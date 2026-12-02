@@ -1,4 +1,4 @@
-import { config } from '../config.js';
+import { config, type AiProvider } from '../config.js';
 import type { OpenAiUsageTotals } from '../core/db.js';
 
 export type UsageKind = 'summary' | 'mention' | 'gif' | 'news' | 'auto_answer' | 'chat_memory';
@@ -11,15 +11,23 @@ export type AiUsage = {
   estimatedCostUsd: number;
 };
 
-export function estimateTextCostUsd(promptTokens: number, completionTokens: number) {
-  return (
-    (promptTokens / 1_000_000) * config.OPENAI_INPUT_USD_PER_1M_TOKENS +
-    (completionTokens / 1_000_000) * config.OPENAI_OUTPUT_USD_PER_1M_TOKENS
-  );
+export function estimateTextCostUsd(
+  promptTokens: number,
+  completionTokens: number,
+  provider: AiProvider = config.AI_PROVIDER,
+) {
+  const inputRate = provider === 'grok'
+    ? config.GROK_INPUT_USD_PER_1M_TOKENS
+    : config.OPENAI_INPUT_USD_PER_1M_TOKENS;
+  const outputRate = provider === 'grok'
+    ? config.GROK_OUTPUT_USD_PER_1M_TOKENS
+    : config.OPENAI_OUTPUT_USD_PER_1M_TOKENS;
+  return (promptTokens / 1_000_000) * inputRate + (completionTokens / 1_000_000) * outputRate;
 }
 
-export function estimateImageCostUsd(imageCount: number) {
-  return Math.max(0, imageCount) * config.OPENAI_IMAGE_USD;
+export function estimateImageCostUsd(imageCount: number, provider: AiProvider = config.AI_PROVIDER) {
+  const unit = provider === 'grok' ? config.GROK_IMAGE_USD : config.OPENAI_IMAGE_USD;
+  return Math.max(0, imageCount) * unit;
 }
 
 export function buildAiUsage(params: {
@@ -27,7 +35,7 @@ export function buildAiUsage(params: {
   promptTokens?: number;
   completionTokens?: number;
   imageCount?: number;
-}): AiUsage {
+}, provider: AiProvider = config.AI_PROVIDER): AiUsage {
   const promptTokens = Math.max(0, Math.round(params.promptTokens ?? 0));
   const completionTokens = Math.max(0, Math.round(params.completionTokens ?? 0));
   const imageCount = Math.max(0, Math.round(params.imageCount ?? 0));
@@ -36,7 +44,8 @@ export function buildAiUsage(params: {
     promptTokens,
     completionTokens,
     imageCount,
-    estimatedCostUsd: estimateTextCostUsd(promptTokens, completionTokens) + estimateImageCostUsd(imageCount),
+    estimatedCostUsd: estimateTextCostUsd(promptTokens, completionTokens, provider)
+      + estimateImageCostUsd(imageCount, provider),
   };
 }
 

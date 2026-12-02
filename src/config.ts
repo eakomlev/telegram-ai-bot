@@ -8,8 +8,34 @@ const bool = z.enum(['true', 'false']);
 const schema = z.object({
   /** Telegram Bot API token from @BotFather. */
   TELEGRAM_BOT_TOKEN: z.string().min(1),
-  /** OpenAI API key. */
-  OPENAI_API_KEY: z.string().min(1),
+  /** Process-wide model provider. Exact lowercase `openai` or `grok`. */
+  AI_PROVIDER: z.enum(['openai', 'grok']).default('openai'),
+  /**
+   * OpenAI API key. Required (non-empty after trim) only when AI_PROVIDER=openai.
+   * The stored value is not trimmed.
+   */
+  OPENAI_API_KEY: z.string().default(''),
+  /**
+   * xAI API key. Required (non-empty after trim) only when AI_PROVIDER=grok.
+   * The stored value is not trimmed.
+   */
+  GROK_API_KEY: z.string().default(''),
+  /** OpenAI-compatible base URL for the Grok client. */
+  GROK_BASE_URL: z.string().min(1).default('https://api.x.ai/v1'),
+  /** Grok model for summary, mentions, gif, and auto-answer. */
+  GROK_MODEL: z.string().min(1).default('grok-4.7'),
+  /** Optional Grok model for news; empty → GROK_MODEL. */
+  GROK_NEWS_MODEL: z.string().default(''),
+  /** Optional Grok Chat Completions model for nightly chat-memory merge; empty → GROK_MODEL. */
+  GROK_CHAT_MEMORY_MODEL: z.string().default(''),
+  /** Grok image generation model. */
+  GROK_IMAGE_MODEL: z.string().min(1).default('grok-imagine-image-2.0'),
+  /** Estimated USD per 1M input tokens when AI_PROVIDER=grok. */
+  GROK_INPUT_USD_PER_1M_TOKENS: z.coerce.number().min(0).max(1000).default(2),
+  /** Estimated USD per 1M output tokens when AI_PROVIDER=grok. */
+  GROK_OUTPUT_USD_PER_1M_TOKENS: z.coerce.number().min(0).max(1000).default(6),
+  /** Estimated USD per generated image when AI_PROVIDER=grok. */
+  GROK_IMAGE_USD: z.coerce.number().min(0).max(10).default(0.04),
   /**
    * Optional OpenAI Admin API key for owner `/costs` (org billing).
    * Do not reuse OPENAI_API_KEY — Admin keys are separate.
@@ -23,9 +49,9 @@ const schema = z.object({
   OPENAI_MODEL: z.string().min(1).default('gpt-6-sol'),
   /** Optional OpenAI-compatible base URL; empty = official API. Mentions/news with web_search need /v1/responses + hosted web_search. */
   OPENAI_BASE_URL: z.string().default(''),
-  /** OpenAI SDK request timeout (ms). Raise for mentions/news with web_search. */
+  /** SDK request timeout (ms). Both OpenAI and Grok clients use it. Raise for mentions/news with web_search. */
   OPENAI_TIMEOUT_MS: integer(90000, 1000, 600000),
-  /** OpenAI SDK max retries per request. */
+  /** SDK max retries per request. Both OpenAI and Grok clients use it. */
   OPENAI_MAX_RETRIES: integer(1, 0, 5),
   /** Postgres URL for local/dev; empty → node-pg uses PGHOST/PGUSER/PGPASSWORD/PGDATABASE (Docker Compose). */
   DATABASE_URL: z.string().default(''),
@@ -273,9 +299,30 @@ const schema = z.object({
   RETENTION_DAYS: integer(30, 1, 3650),
   /** How often the retention cleanup job runs (ms). */
   RETENTION_CLEANUP_INTERVAL_MS: integer(3600000, 60000, 86400000),
+}).superRefine((value, ctx) => {
+  if (value.AI_PROVIDER === 'openai' && value.OPENAI_API_KEY.trim() === '') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['OPENAI_API_KEY'],
+      message: 'OPENAI_API_KEY is required when AI_PROVIDER=openai',
+    });
+  }
+  if (value.AI_PROVIDER === 'grok' && value.GROK_API_KEY.trim() === '') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['GROK_API_KEY'],
+      message: 'GROK_API_KEY is required when AI_PROVIDER=grok',
+    });
+  }
 });
 
-export const config = schema.parse(process.env);
+export type AiProvider = 'openai' | 'grok';
+
+export function parseConfig(env: NodeJS.ProcessEnv) {
+  return schema.parse(env);
+}
+
+export const config = parseConfig(process.env);
 if (config.DEFAULT_MESSAGE_COUNT > config.MAX_MESSAGE_COUNT) {
   throw new Error('DEFAULT_MESSAGE_COUNT must not exceed MAX_MESSAGE_COUNT');
 }

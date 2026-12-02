@@ -2,6 +2,7 @@
 process.env.DOTENV_CONFIG_PATH = '__test_env_not_present__';
 process.env.TELEGRAM_BOT_TOKEN = 'test';
 process.env.OPENAI_API_KEY = 'test';
+process.env.AI_PROVIDER = 'openai';
 process.env.OPENAI_INPUT_USD_PER_1M_TOKENS = '2';
 process.env.OPENAI_OUTPUT_USD_PER_1M_TOKENS = '10';
 process.env.OPENAI_IMAGE_USD = '0.011';

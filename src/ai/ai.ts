@@ -4,22 +4,52 @@ import { prependUntrustedMemory } from '../chat/chat-memory.js';
 import type { ChatContextMessage } from '../chat/chat-context.js';
 import { buildChatMemorySystemPrompt, fitChatMemoryInput } from '../chat/chat-memory.js';
 import type { ResponseTone } from '../chat/chat-settings.js';
-import { config } from '../config.js';
+import { config, type AiProvider } from '../config.js';
 import { moscowDateString } from '../core/moscow-time.js';
 import { buildAiUsage, type AiUsage } from './usage.js';
 
-const client = new OpenAI({
-  apiKey: config.OPENAI_API_KEY,
-  ...(config.OPENAI_BASE_URL ? { baseURL: config.OPENAI_BASE_URL } : {}),
-  timeout: config.OPENAI_TIMEOUT_MS,
-  maxRetries: config.OPENAI_MAX_RETRIES,
-});
+function createOpenAiCompatibleClient(apiKey: string, baseURL: string | undefined): OpenAI {
+  return new OpenAI({
+    apiKey,
+    ...(baseURL ? { baseURL } : {}),
+    timeout: config.OPENAI_TIMEOUT_MS,
+    maxRetries: config.OPENAI_MAX_RETRIES,
+  });
+}
+
+const activeClient = config.AI_PROVIDER === 'grok'
+  ? createOpenAiCompatibleClient(config.GROK_API_KEY, config.GROK_BASE_URL.trim())
+  : createOpenAiCompatibleClient(
+    config.OPENAI_API_KEY,
+    config.OPENAI_BASE_URL.trim() || undefined,
+  );
 
 export type { AiUsage };
 
+export function activeTextModel(provider: AiProvider = config.AI_PROVIDER) {
+  return provider === 'grok' ? config.GROK_MODEL : config.OPENAI_MODEL;
+}
+
+export function activeNewsModel(provider: AiProvider = config.AI_PROVIDER) {
+  if (provider === 'grok') return config.GROK_NEWS_MODEL.trim() || config.GROK_MODEL;
+  return config.OPENAI_NEWS_MODEL.trim() || config.OPENAI_MODEL;
+}
+
+export function activeChatMemoryModel(provider: AiProvider = config.AI_PROVIDER) {
+  if (provider === 'grok') return config.GROK_CHAT_MEMORY_MODEL.trim() || config.GROK_MODEL;
+  return config.OPENAI_CHAT_MEMORY_MODEL.trim() || config.OPENAI_MODEL;
+}
+
+export function activeImageModel(provider: AiProvider = config.AI_PROVIDER) {
+  return provider === 'grok' ? config.GROK_IMAGE_MODEL : config.OPENAI_IMAGE_MODEL;
+}
+
 /** GPT-6 Chat Completions need reasoning_effort=none for function calling (mention images). */
-export function chatCompletionModelOptions(model = config.OPENAI_MODEL) {
-  if (/^gpt-6/i.test(model)) {
+export function chatCompletionModelOptions(
+  model = activeTextModel(),
+  provider: AiProvider = config.AI_PROVIDER,
+) {
+  if (provider === 'openai' && /^gpt-6/i.test(model)) {
     return { model, reasoning_effort: 'none' as const };
   }
   return { model };
@@ -158,8 +188,9 @@ export async function summarize(
   responseTone: ResponseTone = 'gentleman',
   memoryBlock = '',
 ): Promise<{ text: string; usage: AiUsage }> {
-  const result = await client.chat.completions.create({
-    ...chatCompletionModelOptions(),
+  const model = activeTextModel();
+  const result = await activeClient.chat.completions.create({
+    ...chatCompletionModelOptions(model),
     max_completion_tokens: config.MAX_OUTPUT_TOKENS,
     messages: [
       { role: 'system', content: buildSummarySystemPrompt(sarcasmLevel, style, responseTone) },
@@ -173,7 +204,7 @@ export async function summarize(
   return {
     text,
     usage: buildAiUsage({
-      model: config.OPENAI_MODEL,
+      model,
       promptTokens: result.usage?.prompt_tokens,
       completionTokens: result.usage?.completion_tokens,
     }),
@@ -322,7 +353,7 @@ export function buildMentionResponsesCreateParams(
   const responseTone = options.responseTone ?? 'gentleman';
   const maxOutputTokens = options.maxOutputTokens ?? config.MENTION_MAX_OUTPUT_TOKENS;
   const inputImages = options.inputImages ?? [];
-  const model = config.OPENAI_MODEL;
+  const model = activeTextModel();
   return {
     model,
     instructions: buildMentionSystemPrompt(
@@ -382,7 +413,7 @@ async function replyToMentionWithWebSearch(
   } = {},
 ): Promise<MentionReply> {
   const params = buildMentionResponsesCreateParams(prompt, options);
-  const response = await client.responses.create(params);
+  const response = await activeClient.responses.create(params);
   const text = assertMentionResponsesResult(response);
   return {
     text,
@@ -412,6 +443,7 @@ async function replyToMentionViaChatCompletions(
   const inputImages = options.inputImages ?? [];
   const memeMode = options.memeMode === true;
   const allowImages = imagesEnabled && maxImages > 0;
+  const model = activeTextModel();
 
   const userContent: Array<
     | { type: 'text'; text: string }
@@ -424,8 +456,8 @@ async function replyToMentionViaChatCompletions(
     });
   }
 
-  const result = await client.chat.completions.create({
-    ...chatCompletionModelOptions(),
+  const result = await activeClient.chat.completions.create({
+    ...chatCompletionModelOptions(model),
     max_completion_tokens: maxOutputTokens,
     messages: [
       {
@@ -486,7 +518,7 @@ async function replyToMentionViaChatCompletions(
     text,
     images,
     usage: buildAiUsage({
-      model: config.OPENAI_MODEL,
+      model,
       promptTokens: result.usage?.prompt_tokens,
       completionTokens: result.usage?.completion_tokens,
       imageCount: images.length,
@@ -547,8 +579,9 @@ export async function suggestGifReaction(
   sarcasmLevel = 0,
   responseTone: ResponseTone = 'gentleman',
 ): Promise<GifReaction> {
-  const result = await client.chat.completions.create({
-    ...chatCompletionModelOptions(),
+  const model = activeTextModel();
+  const result = await activeClient.chat.completions.create({
+    ...chatCompletionModelOptions(model),
     max_completion_tokens: 220,
     response_format: { type: 'json_object' },
     messages: [
@@ -571,7 +604,7 @@ export async function suggestGifReaction(
     query,
     caption: caption || 'Вот реакция чата.',
     usage: buildAiUsage({
-      model: config.OPENAI_MODEL,
+      model,
       promptTokens: result.usage?.prompt_tokens,
       completionTokens: result.usage?.completion_tokens,
     }),
@@ -620,8 +653,7 @@ ${freshnessRule}
 }
 
 export function newsModel() {
-  const custom = config.OPENAI_NEWS_MODEL.trim();
-  return custom || config.OPENAI_MODEL;
+  return activeNewsModel();
 }
 
 export function buildNewsUserPrompt(
@@ -636,7 +668,13 @@ export function buildNewsUserPrompt(
   return prependUntrustedMemory(tail, memoryBlock);
 }
 
-export function buildWebSearchTool(contextSize = config.NEWS_SEARCH_CONTEXT_SIZE) {
+export function buildWebSearchTool(
+  contextSize = config.NEWS_SEARCH_CONTEXT_SIZE,
+  provider: AiProvider = config.AI_PROVIDER,
+) {
+  if (provider === 'grok') {
+    return { type: 'web_search' as const };
+  }
   return {
     type: 'web_search' as const,
     search_context_size: contextSize,
@@ -654,17 +692,22 @@ export function buildNewsWebSearchTool() {
 }
 
 /** gpt-6* mention/auto-answer Responses calls use medium effort. Other models omit reasoning. */
-export function mentionResponsesReasoningOptions(model: string):
-  { reasoning: { effort: 'medium' } } | Record<string, never> {
-  if (/^gpt-6/i.test(model)) {
+export function mentionResponsesReasoningOptions(
+  model: string,
+  provider: AiProvider = config.AI_PROVIDER,
+): { reasoning: { effort: 'medium' } } | Record<string, never> {
+  if (provider === 'openai' && /^gpt-6/i.test(model)) {
     return { reasoning: { effort: 'medium' } };
   }
   return {};
 }
 
 /** Only gpt-6* Responses models get an explicit reasoning effort (avoids 400 on non-reasoning models). */
-export function newsResponsesReasoningOptions(model: string) {
-  if (/^gpt-6/i.test(model)) {
+export function newsResponsesReasoningOptions(
+  model: string,
+  provider: AiProvider = config.AI_PROVIDER,
+) {
+  if (provider === 'openai' && /^gpt-6/i.test(model)) {
     return { reasoning: { effort: 'low' as const } };
   }
   return {};
@@ -753,7 +796,7 @@ async function generateInterestingNewsWithWebSearch(
   moscowDay: string,
 ): Promise<{ text: string; usage: AiUsage }> {
   const params = buildNewsResponsesCreateParams(memoryBlock, moscowDay);
-  const response = await client.responses.create(params);
+  const response = await activeClient.responses.create(params);
   const text = assertNewsResponsesResult(response, {
     forceWebSearch: config.NEWS_FORCE_WEB_SEARCH === 'true',
   });
@@ -768,7 +811,7 @@ async function generateInterestingNewsViaChatCompletions(
   moscowDay: string,
 ): Promise<{ text: string; usage: AiUsage }> {
   const model = newsModel();
-  const result = await client.chat.completions.create({
+  const result = await activeClient.chat.completions.create({
     ...chatCompletionModelOptions(model),
     max_completion_tokens: config.NEWS_MAX_OUTPUT_TOKENS,
     messages: [
@@ -846,7 +889,7 @@ export function buildAutoAnswerResponsesCreateParams(
     model?: string;
   },
 ) {
-  const model = options.model ?? config.OPENAI_MODEL;
+  const model = options.model ?? activeTextModel();
   const question = questionText.trim().slice(0, config.AUTO_ANSWER_MAX_INPUT_CHARS);
   const userPrompt = formatAutoAnswerUserPrompt(question, author, contextMessages);
   const thread = options.threadBlock?.trim() ?? '';
@@ -905,7 +948,7 @@ export async function replyToUnansweredQuestion(
     webSearch: mentionUsesWebSearch(),
   });
   // auto-answer web search follows MENTION_WEB_SEARCH; reasoning path does not.
-  const response = await client.responses.create(params);
+  const response = await activeClient.responses.create(params);
   const text = assertAutoAnswerResponsesResult(response);
   return {
     text,
@@ -919,14 +962,14 @@ export async function mergeChatMemory(input: {
   transcript: string[];
   lookbackHours: number;
 }): Promise<{ text: string; usage: AiUsage }> {
-  const model = config.OPENAI_CHAT_MEMORY_MODEL.trim() || config.OPENAI_MODEL;
+  const model = activeChatMemoryModel();
   const user = fitChatMemoryInput({
     previousBody: input.previousBody,
     lines: input.transcript,
     maxChars: config.CHAT_MEMORY_MAX_INPUT_CHARS,
     lookbackHours: input.lookbackHours,
   });
-  const result = await client.chat.completions.create({
+  const result = await activeClient.chat.completions.create({
     ...chatCompletionModelOptions(model),
     max_completion_tokens: config.CHAT_MEMORY_MAX_OUTPUT_TOKENS,
     messages: [
@@ -946,14 +989,22 @@ export async function mergeChatMemory(input: {
   };
 }
 
+export function buildImageGenerateParams(
+  prompt: string,
+  provider: AiProvider = config.AI_PROVIDER,
+) {
+  const body = {
+    model: activeImageModel(provider),
+    prompt: prompt.slice(0, 4000),
+    n: 1,
+  };
+  if (provider === 'grok') return body;
+  return { ...body, size: '1024x1024' as const };
+}
+
 async function generateImage(prompt: string): Promise<Buffer | undefined> {
   try {
-    const result = await client.images.generate({
-      model: config.OPENAI_IMAGE_MODEL,
-      prompt: prompt.slice(0, 4000),
-      n: 1,
-      size: '1024x1024',
-    });
+    const result = await activeClient.images.generate(buildImageGenerateParams(prompt));
     const row = result.data?.[0];
     if (row?.b64_json) return Buffer.from(row.b64_json, 'base64');
     if (row?.url) {

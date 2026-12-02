@@ -161,6 +161,12 @@ bot.command('costs', async (ctx) => {
     await ctx.reply('Задайте OWNER_USER_ID в .env и перезапустите бота.');
     return;
   }
+  if (config.AI_PROVIDER === 'grok') {
+    await ctx.reply(
+      'Официальный биллинг организации — только OpenAI. Сейчас провайдер Grok, /costs ничего не запрашивает. Локальная /usage по-прежнему оценивает токены.',
+    );
+    return;
+  }
   if (!config.OPENAI_ADMIN_API_KEY.trim()) {
     await ctx.reply(
       'Для /costs задайте OPENAI_ADMIN_API_KEY в .env (отдельный Admin API key организации OpenAI, не OPENAI_API_KEY) и перезапустите бота.',
