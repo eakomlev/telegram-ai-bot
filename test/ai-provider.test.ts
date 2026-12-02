@@ -92,6 +92,17 @@ test('parseConfig applies grok defaults and requires the active provider key', (
   assert.equal(parsed.GROK_INPUT_USD_PER_1M_TOKENS, 2);
   assert.equal(parsed.GROK_OUTPUT_USD_PER_1M_TOKENS, 6);
   assert.equal(parsed.GROK_IMAGE_USD, 0.04);
+  assert.equal(parsed.GROK_MANAGEMENT_API_KEY, '');
+  assert.equal(parsed.GROK_TEAM_ID, '');
+
+  const untrimmed = parseConfig({
+    TELEGRAM_BOT_TOKEN: 't',
+    OPENAI_API_KEY: 'k',
+    GROK_MANAGEMENT_API_KEY: '  mk  ',
+    GROK_TEAM_ID: ' team ',
+  });
+  assert.equal(untrimmed.GROK_MANAGEMENT_API_KEY, '  mk  ');
+  assert.equal(untrimmed.GROK_TEAM_ID, ' team ');
 
   const missingOpenAi = zodIssues({ TELEGRAM_BOT_TOKEN: 't' });
   assert.ok(missingOpenAi.some((issue) => issue.path[0] === 'OPENAI_API_KEY'));

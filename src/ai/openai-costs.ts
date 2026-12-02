@@ -131,11 +131,14 @@ export function sumOrganizationUsageTokens(buckets: OrganizationUsageBucket[]): 
 }
 
 /** Russian reply body for owner `/costs`. */
-export function formatOrganizationCostsReport(report: OrganizationCostsReport): string {
+export function formatOrganizationCostsReport(
+  report: OrganizationCostsReport,
+  providerLabel = 'OpenAI',
+): string {
   const currencyLabel = report.currency.trim().toUpperCase() || 'USD';
   const tokens = report.inputTokens + report.outputTokens;
   return [
-    'Статистика по OpenAI',
+    `Статистика по ${providerLabel}`,
     '',
     `Период: ${report.periodStartMoscow} … сейчас`,
     `Итого: ${formatUsd(report.totalValue)} ${currencyLabel}`,

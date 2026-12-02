@@ -37,6 +37,17 @@ const schema = z.object({
   /** Estimated USD per generated image when AI_PROVIDER=grok. */
   GROK_IMAGE_USD: z.coerce.number().min(0).max(10).default(0.04),
   /**
+   * xAI Management API key for owner `/costs` billing only.
+   * Not GROK_API_KEY. The stored value is not trimmed.
+   */
+  GROK_MANAGEMENT_API_KEY: z.string().default(''),
+  /**
+   * Optional xAI team id for owner `/costs`.
+   * Empty means discover the team from the management key.
+   * The stored value is not trimmed.
+   */
+  GROK_TEAM_ID: z.string().default(''),
+  /**
    * Optional OpenAI Admin API key for owner `/costs` (org billing).
    * Do not reuse OPENAI_API_KEY — Admin keys are separate.
    */

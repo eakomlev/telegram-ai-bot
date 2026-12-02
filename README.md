@@ -36,7 +36,7 @@ src/
   index.ts                 # grammY-бот, команды, wiring
   config.ts                # Zod + env
   core/                    # db, migrate.ts + migrations/, очереди AI/media, process, status, moscow-time
-  ai/                      # OpenAI-совместимые вызовы (OpenAI или xAI), usage/$, openai-costs (Admin API /costs + usage tokens)
+  ai/                      # OpenAI-совместимые вызовы (OpenAI или xAI), usage/$, openai-costs (Admin API /costs + usage tokens), grok-costs (xAI Management /costs)
   chat/                    # настройки, контекст, память чата, снимки участников, chat GC и /check_chats
   summary/                 # выборка и нарезка текста для саммари
   mention/                 # @упоминания и reply-to-bot
@@ -62,7 +62,7 @@ src/
 | `/forget` / `/forget N` | Очистить все закреплённые факты или удалить факт номер N (любой участник группы) |
 | `/usage` | Токены за текущий месяц по группе (админы) |
 | `/stats` | Число чатов и участников за всё время и токены по чатам — только в личке у `OWNER_USER_ID` |
-| `/costs` | Официальные расходы и токены completions организации OpenAI за текущий месяц (МСК, MTD) — только в личке у `OWNER_USER_ID`; нужен `OPENAI_ADMIN_API_KEY` |
+| `/costs` | Официальные расходы за текущий месяц (MTD) активного провайдера (OpenAI Admin API или xAI Management API) — только в личке у `OWNER_USER_ID` |
 | `/memory_refresh` | Выбор группы и пересчёт памяти по сообщениям за последние 3 дня — только в личке у `OWNER_USER_ID` |
 | `/check_chats` | Проверка всех известных групп и удаление данных недоступных — только в личке у `OWNER_USER_ID` |
 | `/news_preview` | Пробная новость по памяти выбранной группы в личку владельца, без отправки в чат |
@@ -133,7 +133,7 @@ Inline-меню только для админов: саммари только 
 
 `/stats` в личке владельца — итог за всё время: сколько групп бот ещё знает (отрицательные `chat_id` из сообщений, настроек, usage, снимков участников, памяти и очередей) и сумма последних снимков `chat_member_snapshots` по этим группам. Человек в двух группах считается дважды; группа без снимка добавляет 0. Ниже список чатов: название (`id`), число участников, сумма prompt+completion токенов за срок хранения usage. Без оценки $. Личные чаты в итог не входят.
 
-`/costs` в личке владельца — сумма из Admin API `GET /v1/organization/costs` и токены completions из `GET /v1/organization/usage/completions` за текущий календарный месяц Europe/Moscow (MTD). Нужен отдельный `OPENAI_ADMIN_API_KEY` (не `OPENAI_API_KEY`); `OPENAI_BASE_URL` для этих запросов не используется. При `AI_PROVIDER=grok` команда не вызывает Admin API и пишет, что биллинг организации только у OpenAI; оценка остаётся в `/usage`.
+`/costs` в личке владельца — сумма из Admin API `GET /v1/organization/costs` и токены completions из `GET /v1/organization/usage/completions` за текущий календарный месяц Europe/Moscow (MTD). Нужен отдельный `OPENAI_ADMIN_API_KEY` (не `OPENAI_API_KEY`); `OPENAI_BASE_URL` для этих запросов не используется. При `AI_PROVIDER=grok` `/costs` запрашивает xAI Management usage API за текущий календарный месяц Europe/Moscow: нужен `GROK_MANAGEMENT_API_KEY`, а team id берётся из `GROK_TEAM_ID` или с этого ключа.
 
 ## Полный каталог конфигурации
 
@@ -180,6 +180,8 @@ Inline-меню только для админов: саммари только 
 | `GROK_INPUT_USD_PER_1M_TOKENS` | `2` | Оценка $ input для записи usage |
 | `GROK_OUTPUT_USD_PER_1M_TOKENS` | `6` | Оценка $ output для записи usage |
 | `GROK_IMAGE_USD` | `0.04` | Оценка $ за одну картинку для записи usage |
+| `GROK_MANAGEMENT_API_KEY` | пусто | Management key xAI для owner `/costs`; не `GROK_API_KEY` |
+| `GROK_TEAM_ID` | пусто | Team id для `/costs`; пусто — team id читается с этого ключа |
 
 ### Postgres
 

@@ -27,6 +27,7 @@ import { handleNewsPreviewCallback, replyWithNewsPreviewPicker } from './news/ne
 import { formatChatMemoryBlock } from './chat/chat-memory.js';
 import { handleSettingsCallback, replyWithSettings, requireChatAdmin } from './chat/settings-ui.js';
 import { formatOwnerStatsReport, formatUsageReport, ownerAllTimeTotals } from './ai/usage.js';
+import { fetchGrokCostsMtd } from './ai/grok-costs.js';
 import { fetchOrganizationCostsMtd, formatOrganizationCostsReport } from './ai/openai-costs.js';
 import { moscowMonthStart } from './core/moscow-time.js';
 import { runDailyMemberSnapshots } from './chat/chat-members.js';
@@ -162,9 +163,28 @@ bot.command('costs', async (ctx) => {
     return;
   }
   if (config.AI_PROVIDER === 'grok') {
-    await ctx.reply(
-      'Официальный биллинг организации — только OpenAI. Сейчас провайдер Grok, /costs ничего не запрашивает. Локальная /usage по-прежнему оценивает токены.',
-    );
+    if (!config.GROK_MANAGEMENT_API_KEY.trim()) {
+      await ctx.reply(
+        'Для /costs задайте GROK_MANAGEMENT_API_KEY в .env (отдельный Management key xAI, не GROK_API_KEY) и перезапустите бота.',
+      );
+      return;
+    }
+    const now = new Date();
+    const status = await startStatus(ctx, '⏳ Запрашиваю расходы Grok…');
+    try {
+      const report = await fetchGrokCostsMtd({ now });
+      await status.clear();
+      let text = formatOrganizationCostsReport(report, 'Grok');
+      if (report.truncated) {
+        text += '\n\n(Ответ Admin API обрезан по лимиту страниц — сумма может быть неполной.)';
+      }
+      await ctx.reply(text, { link_preview_options: { is_disabled: true } });
+    } catch (error) {
+      console.error('Grok usage costs failed', {
+        message: error instanceof Error ? error.message : String(error),
+      });
+      await status.fail('Не удалось получить расходы Grok. Попробуйте позже.');
+    }
     return;
   }
   if (!config.OPENAI_ADMIN_API_KEY.trim()) {

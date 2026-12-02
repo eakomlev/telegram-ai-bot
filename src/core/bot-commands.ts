@@ -31,7 +31,7 @@ export const GROUP_COMMANDS: BotCommandDef[] = [
 
 export const OWNER_PRIVATE_COMMANDS: BotCommandDef[] = [
   { command: 'stats', description: 'Статистика' },
-  { command: 'costs', description: 'Расходы Open AI' },
+  { command: 'costs', description: 'Расходы выбранного AI' },
   { command: 'memory_refresh', description: 'Обновить память группы за 3 дня' },
   { command: 'check_chats', description: 'Проверить, что группы ещё доступны' },
   { command: 'news_preview', description: 'Пробная новость в личку, не в чат' },
