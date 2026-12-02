@@ -12,9 +12,8 @@ import {
   ensureChatSettingsDefaults,
   getChatMemory,
   getOpenAiUsageTotals,
-  countNewOpenAiUsageChats,
   listChatStatsForOwner,
-  sumNewChatMembersSince,
+  listKnownChatIds,
   recordOpenAiUsage,
 } from './core/db.js';
 import { migrate } from './core/migrate.js';
@@ -27,9 +26,9 @@ import { handleChatCheckCallback, replyWithChatCheckConfirm } from './chat/chat-
 import { handleNewsPreviewCallback, replyWithNewsPreviewPicker } from './news/news-preview-ui.js';
 import { formatChatMemoryBlock } from './chat/chat-memory.js';
 import { handleSettingsCallback, replyWithSettings, requireChatAdmin } from './chat/settings-ui.js';
-import { formatOwnerStatsReport, formatUsageReport } from './ai/usage.js';
+import { formatOwnerStatsReport, formatUsageReport, ownerAllTimeTotals } from './ai/usage.js';
 import { fetchOrganizationCostsMtd, formatOrganizationCostsReport } from './ai/openai-costs.js';
-import { moscowDateString, moscowMonthStart } from './core/moscow-time.js';
+import { moscowMonthStart } from './core/moscow-time.js';
 import { runDailyMemberSnapshots } from './chat/chat-members.js';
 import {
   privateBlockedReplyText,
@@ -199,13 +198,11 @@ bot.command('stats', async (ctx) => {
     await ctx.reply('Задайте OWNER_USER_ID в .env и перезапустите бота.');
     return;
   }
-  const monthStart = moscowMonthStart();
-  const monthStartDate = moscowDateString(monthStart);
-  const [newChatsThisMonth, newMembersThisMonth, chatRows] = await Promise.all([
-    countNewOpenAiUsageChats(monthStart),
-    sumNewChatMembersSince(monthStartDate),
+  const [knownChatIds, chatRows] = await Promise.all([
+    listKnownChatIds(),
     listChatStatsForOwner(),
   ]);
+  const totals = ownerAllTimeTotals(knownChatIds, chatRows);
   const chats = await Promise.all(
     chatRows.map(async (row) => ({
       name: await chatTitleOrId(row.chatId),
@@ -214,8 +211,8 @@ bot.command('stats', async (ctx) => {
     })),
   );
   const report = formatOwnerStatsReport({
-    newChatsThisMonth,
-    newMembersThisMonth,
+    totalChats: totals.chats,
+    totalMembers: totals.members,
     chats,
   });
   for (const part of splitReply(report, config.TELEGRAM_MAX_MESSAGE_LENGTH)) {

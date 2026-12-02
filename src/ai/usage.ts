@@ -61,17 +61,38 @@ export function formatUsageReport(month: OpenAiUsageTotals) {
   ].join('\n');
 }
 
-/** Owner `/stats` report: month growth + per-chat members/tokens. */
+/**
+ * All-time owner totals.
+ * Chats: known group ids (negative). Private chats are not counted.
+ * Members: sum of the latest snapshot per known group. The same person in two
+ * groups is counted twice. A group without a snapshot adds zero.
+ */
+export function ownerAllTimeTotals(
+  knownChatIds: readonly number[],
+  memberCounts: ReadonlyArray<{ chatId: number; members?: number }>,
+): { chats: number; members: number } {
+  const groups = new Set(knownChatIds.filter((id) => id < 0));
+  let members = 0;
+  for (const row of memberCounts) {
+    if (!groups.has(row.chatId)) continue;
+    if (typeof row.members === 'number' && Number.isFinite(row.members) && row.members > 0) {
+      members += Math.floor(row.members);
+    }
+  }
+  return { chats: groups.size, members };
+}
+
+/** Owner `/stats` report: all-time chats/members + per-chat members/tokens. */
 export function formatOwnerStatsReport(input: {
-  newChatsThisMonth: number;
-  newMembersThisMonth: number;
+  totalChats: number;
+  totalMembers: number;
   chats: Array<{ name: string; members?: number; tokens: number }>;
 }): string {
   const lines = [
     '——',
-    'Новых в этом месяце',
-    `Чаты: ${input.newChatsThisMonth}`,
-    `Участники: ${input.newMembersThisMonth}`,
+    'За всё время',
+    `Чаты: ${input.totalChats}`,
+    `Участники: ${input.totalMembers}`,
     '——',
     'Статистика чатов:',
   ];

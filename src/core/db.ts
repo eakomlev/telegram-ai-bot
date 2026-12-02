@@ -131,21 +131,6 @@ export async function getOpenAiUsageTotals(chatId: number, since?: Date): Promis
   return mapUsageTotals(result.rows[0]);
 }
 
-/** Groups whose first recorded OpenAI usage falls on/after `since`. */
-export async function countNewOpenAiUsageChats(since: Date): Promise<number> {
-  const result = await pool.query<{ count: string }>(
-    `SELECT COUNT(*)::text AS count
-     FROM (
-       SELECT chat_id
-       FROM openai_usage
-       GROUP BY chat_id
-       HAVING MIN(created_at) >= $1
-     ) AS first_seen`,
-    [since],
-  );
-  return Number(result.rows[0]?.count) || 0;
-}
-
 export type OwnerChatStatsRow = {
   chatId: number;
   tokens: number;
@@ -916,32 +901,6 @@ export async function saveChatMemberSnapshot(chatId: number, capturedOn: string,
      ON CONFLICT (chat_id, captured_on) DO UPDATE SET member_count = EXCLUDED.member_count`,
     [String(chatId), capturedOn, memberCount],
   );
-}
-
-/**
- * Sum of per-chat member growth since Moscow month-start date (`YYYY-MM-01`).
- * Per chat: max(0, latest − baseline); baseline = latest snapshot with captured_on < monthStartDate.
- * Chats without a baseline contribute 0.
- */
-export async function sumNewChatMembersSince(monthStartDate: string): Promise<number> {
-  const result = await pool.query<{ total: string }>(
-    `WITH latest AS (
-       SELECT DISTINCT ON (chat_id) chat_id, member_count
-       FROM chat_member_snapshots
-       ORDER BY chat_id, captured_on DESC
-     ),
-     baseline AS (
-       SELECT DISTINCT ON (chat_id) chat_id, member_count
-       FROM chat_member_snapshots
-       WHERE captured_on < $1::date
-       ORDER BY chat_id, captured_on DESC
-     )
-     SELECT COALESCE(SUM(GREATEST(0, latest.member_count - baseline.member_count)), 0)::text AS total
-     FROM latest
-     INNER JOIN baseline ON baseline.chat_id = latest.chat_id`,
-    [monthStartDate],
-  );
-  return Number(result.rows[0]?.total) || 0;
 }
 
 /** Latest known member count for one chat, or undefined if none. */
