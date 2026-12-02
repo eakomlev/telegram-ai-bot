@@ -7,6 +7,7 @@ import {
   formatOwnerStatsReport,
   formatUsd,
   formatUsageReport,
+  ownerAllTimeTotals,
 } from '../src/ai/usage.js';
 
 test('estimates text cost from env prices', () => {
@@ -60,10 +61,27 @@ test('formatUsageReport is a short month token summary', () => {
   assert.doesNotMatch(text, /\$|запросов:|картинки:|За всё время/);
 });
 
+test('ownerAllTimeTotals counts known groups and sums latest members', () => {
+  assert.deepEqual(
+    ownerAllTimeTotals(
+      [-100, -200, -200, 42],
+      [
+        { chatId: -100, members: 10 },
+        { chatId: -200, members: 3.9 },
+        { chatId: 42, members: 1 },
+        { chatId: -300, members: 7 },
+      ],
+    ),
+    { chats: 2, members: 13 },
+  );
+  assert.deepEqual(ownerAllTimeTotals([-100], [{ chatId: -100 }]), { chats: 1, members: 0 });
+  assert.deepEqual(ownerAllTimeTotals([], []), { chats: 0, members: 0 });
+});
+
 test('formatOwnerStatsReport skeleton and chat lines', () => {
   const text = formatOwnerStatsReport({
-    newChatsThisMonth: 2,
-    newMembersThisMonth: 15,
+    totalChats: 2,
+    totalMembers: 42,
     chats: [
       { name: 'Семья (-1001)', members: 42, tokens: 1200 },
       { name: '-1002', tokens: 0 },
@@ -73,9 +91,9 @@ test('formatOwnerStatsReport skeleton and chat lines', () => {
     text,
     [
       '——',
-      'Новых в этом месяце',
+      'За всё время',
       'Чаты: 2',
-      'Участники: 15',
+      'Участники: 42',
       '——',
       'Статистика чатов:',
       'Семья (-1001) - 42 - 1200',
@@ -92,15 +110,15 @@ test('formatOwnerStatsReport skeleton and chat lines', () => {
 
 test('formatOwnerStatsReport empty chats still prints section', () => {
   const text = formatOwnerStatsReport({
-    newChatsThisMonth: 0,
-    newMembersThisMonth: 0,
+    totalChats: 0,
+    totalMembers: 0,
     chats: [],
   });
   assert.equal(
     text,
     [
       '——',
-      'Новых в этом месяце',
+      'За всё время',
       'Чаты: 0',
       'Участники: 0',
       '——',
