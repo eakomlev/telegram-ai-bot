@@ -98,12 +98,12 @@ test('formatSettings shows response tone label', () => {
   );
 });
 
-test('summary prompt stays factual and softens high sarcasm', () => {
+test('summary prompt stays factual and allows sharper sarcasm at 100', () => {
   assert.match(buildSummarySystemPrompt(0), /тёплый, живой и дружелюбный/);
   assert.match(buildSummarySystemPrompt(0), /🎬 Коротко/);
   assert.match(buildSummarySystemPrompt(0), /досугового чата коллег/);
   assert.match(buildSummarySystemPrompt(0), /друг, который прочитал весь чат/);
-  assert.match(buildSummarySystemPrompt(100), /не обидно/);
+  assert.match(buildSummarySystemPrompt(100), /немного токсично/);
   assert.match(buildSummarySystemPrompt(100), /Не придумывай факты/);
 });
 
