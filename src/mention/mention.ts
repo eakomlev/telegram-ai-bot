@@ -26,7 +26,6 @@ import { enqueueAi } from '../core/ai-jobs.js';
 import { startStatus } from '../core/status.js';
 
 let botIdentity: { id: number; username: string } | undefined;
-const recentMentions = new Map<number, number>();
 
 export function setBotIdentity(id: number, username: string) {
   botIdentity = { id, username: username.toLowerCase() };
@@ -235,15 +234,6 @@ function toContextLines(rows: { message_id: number; author: string; text: string
   return rows.map((row) => ({ author: row.author, text: row.text, messageId: row.message_id }));
 }
 
-function claimMentionSlot(chatId: number) {
-  const now = Date.now();
-  const cooldown = config.MENTION_COOLDOWN_SECONDS * 1000;
-  for (const [id, time] of recentMentions) if (now - time >= cooldown) recentMentions.delete(id);
-  if (recentMentions.has(chatId)) return false;
-  recentMentions.set(chatId, now);
-  return true;
-}
-
 function mimeFromPath(path: string | undefined, fallback = 'image/jpeg') {
   const lower = (path ?? '').toLowerCase();
   if (lower.endsWith('.png')) return 'image/png';
@@ -291,7 +281,7 @@ export async function maybeHandleMention(ctx: Context): Promise<boolean> {
     ...collectMessageImageFileIds(ctx.message.reply_to_message),
   ];
 
-  // Cheap empty check before cooldown/DB (without preceding).
+  // Cheap empty check before loading context.
   const budgets = mentionPromptBudgetsFromConfig();
   const draftPrompt = buildMentionPrompt(userText, quoted, budgets, fileIds.length > 0);
   if (!draftPrompt && !fileIds.length) {
@@ -305,17 +295,9 @@ export async function maybeHandleMention(ctx: Context): Promise<boolean> {
     return true;
   }
 
-  if (!claimMentionSlot(ctx.chat.id)) {
-    await ctx.reply(`Подождите ${config.MENTION_COOLDOWN_SECONDS} сек. между обращениями ко мне.`, {
-      reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true },
-      ...(ctx.message.message_thread_id ? { message_thread_id: ctx.message.message_thread_id } : {}),
-    }).catch(() => {});
-    return true;
-  }
-
   const message = ctx.message;
   const chat = ctx.chat;
-  const accepted = await enqueueAi(ctx, async () => {
+  await enqueueAi(ctx, async () => {
     let recent: ContextLine[] = [];
     if (config.MENTION_CONTEXT_MAX_MESSAGES > 0) {
       try {
@@ -484,6 +466,5 @@ export async function maybeHandleMention(ctx: Context): Promise<boolean> {
       await status.fail('Не удалось ответить. Попробуйте позже или проверьте баланс OpenAI.');
     }
   });
-  if (!accepted) recentMentions.delete(chat.id);
   return true;
 }

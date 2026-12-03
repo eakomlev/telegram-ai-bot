@@ -12,7 +12,6 @@ import {
   markPendingAutoAnswerStatus,
   enqueuePendingAutoAnswer,
 } from '../core/db.js';
-import { parseGalleryLink } from '../media/gallery-utils.js';
 import { messageAddressesBot } from '../mention/mention.js';
 import { parseVideoLink } from '../media/video-utils.js';
 
@@ -117,7 +116,7 @@ export function messageHasAnyMention(message: Message): boolean {
 export function isUrlOnlyMediaCandidate(text: string, entities: MessageEntity[] = []): boolean {
   const trimmed = text.trim();
   if (!trimmed || /\s/.test(trimmed)) return false;
-  return Boolean(parseVideoLink(trimmed) || parseGalleryLink(trimmed, entities));
+  return Boolean(parseVideoLink(trimmed));
 }
 
 export function shouldEnqueueAutoAnswer(message: Message): boolean {
@@ -129,6 +128,7 @@ export function shouldEnqueueAutoAnswer(message: Message): boolean {
   if (messageAddressesBot(message)) return false;
   if (messageHasAnyMention(message)) return false;
   if (isUrlOnlyMediaCandidate(text, entitiesOf(message))) return false;
+  if (/^https?:\/\/\S+$/i.test(text)) return false;
   return isGeneralQuestion(text);
 }
 

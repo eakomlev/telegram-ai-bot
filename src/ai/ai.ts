@@ -314,6 +314,10 @@ export function mentionUsesWebSearch() {
   return config.MENTION_WEB_SEARCH === 'true';
 }
 
+export function autoAnswerUsesWebSearch() {
+  return config.AUTO_ANSWER_WEB_SEARCH === 'true';
+}
+
 /** Responses+web_search path only when enabled and not forced onto Completions (memes / explicit image-gen). */
 export function mentionShouldUseWebSearchPath(options: {
   memeMode?: boolean;
@@ -945,9 +949,8 @@ export async function replyToUnansweredQuestion(
     responseTone,
     threadBlock: options.threadBlock,
     memoryBlock: options.memoryBlock,
-    webSearch: mentionUsesWebSearch(),
+    webSearch: autoAnswerUsesWebSearch(),
   });
-  // auto-answer web search follows MENTION_WEB_SEARCH; reasoning path does not.
   const response = await activeClient.responses.create(params);
   const text = assertAutoAnswerResponsesResult(response);
   return {
@@ -997,6 +1000,7 @@ export function buildImageGenerateParams(
     model: activeImageModel(provider),
     prompt: prompt.slice(0, 4000),
     n: 1,
+    quality: 'low' as const,
   };
   if (provider === 'grok') return body;
   return { ...body, size: '1024x1024' as const };

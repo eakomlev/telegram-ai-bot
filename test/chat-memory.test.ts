@@ -100,6 +100,20 @@ test('formatMemoryReply covers empty, body-only and numbered pins', () => {
     '1. первый',
     '2. второй',
   ].join('\n'));
+  const removed = forgetPinnedFact('первый\n\nвторой\n\nтретий', '2');
+  assert.equal(removed.ok, true);
+  if (removed.ok) {
+    assert.match(formatMemoryReply('', removed.pinned), /1\. первый\n3\. третий/);
+    assert.doesNotMatch(formatMemoryReply('', removed.pinned), /2\. /);
+    const block = formatChatMemoryBlock({
+      body: '',
+      pinned: removed.pinned,
+      bodyMaxChars: 2000,
+      pinMaxChars: 1500,
+    });
+    assert.match(block, /первый\n\nтретий/);
+    assert.doesNotMatch(block, /@@/);
+  }
 });
 
 test('pinned facts normalize, append, split and forget', () => {
@@ -108,13 +122,34 @@ test('pinned facts normalize, append, split and forget', () => {
   assert.equal(normalizePinnedFact('   \n  '), '');
 
   assert.deepEqual(appendPinnedFact('уже', '   ', 100), { ok: false, reason: 'empty' });
-  assert.deepEqual(appendPinnedFact('', '  факт  ', 100), { ok: true, pinned: 'факт' });
-  assert.deepEqual(appendPinnedFact('уже', 'ещё', 100), { ok: true, pinned: 'уже\n\nещё' });
+  assert.deepEqual(appendPinnedFact('', '  факт  ', 100), {
+    ok: true,
+    id: 1,
+    pinned: '@@pins v1\n@@1\nфакт',
+  });
+  assert.deepEqual(appendPinnedFact('уже', 'ещё', 100), {
+    ok: true,
+    id: 2,
+    pinned: '@@pins v1\n@@1\nуже\n\n@@2\nещё',
+  });
   assert.deepEqual(appendPinnedFact('aaaaaaaaaa', 'bbbb', 12), { ok: false, reason: 'full' });
 
-  assert.deepEqual(forgetPinnedFact('a\n\nb\n\nc', ''), { ok: true, pinned: '', removed: 'all' });
-  assert.deepEqual(forgetPinnedFact('a\n\nb\n\nc', '2'), { ok: true, pinned: 'a\n\nc', removed: 2 });
-  assert.deepEqual(forgetPinnedFact('a', '0'), { ok: false, reason: 'missing' });
+  assert.deepEqual(forgetPinnedFact('a\n\nb\n\nc', ''), { ok: false, reason: 'usage' });
+  assert.deepEqual(forgetPinnedFact('a\n\nb\n\nc', '2'), {
+    ok: true,
+    removed: 2,
+    pinned: '@@pins v1\n@@1\na\n\n@@3\nc',
+  });
+  const kept = forgetPinnedFact('a\n\nb\n\nc', '2');
+  assert.equal(kept.ok, true);
+  if (kept.ok) {
+    assert.deepEqual(appendPinnedFact(kept.pinned, 'новый', 200), {
+      ok: true,
+      id: 4,
+      pinned: '@@pins v1\n@@1\na\n\n@@3\nc\n\n@@4\nновый',
+    });
+  }
+  assert.deepEqual(forgetPinnedFact('a', '0'), { ok: false, reason: 'usage' });
   assert.deepEqual(forgetPinnedFact('a', '3'), { ok: false, reason: 'missing' });
   assert.deepEqual(forgetPinnedFact('a', 'текст'), { ok: false, reason: 'usage' });
 });

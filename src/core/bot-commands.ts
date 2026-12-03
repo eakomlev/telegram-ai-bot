@@ -18,11 +18,11 @@ export type CommandRegistrationStep =
 export const GROUP_COMMANDS: BotCommandDef[] = [
   { command: 'summary', description: 'Саммари: N, 24h или 7d' },
   { command: 'verse', description: 'Саммари в стихах: N, 24h или 7d' },
-  { command: 'gif', description: 'Шуточная GIF по последним сообщениям' },
+  { command: 'gif', description: 'Шуточная GIF за последние 10 минут' },
   { command: 'settings', description: 'Настройки группы (админы)' },
   { command: 'memory', description: 'Память чата и закреплённые факты' },
   { command: 'remember', description: 'Добавить закреплённый факт' },
-  { command: 'forget', description: 'Удалить закреплённые факты' },
+  { command: 'forget', description: 'Удалить факт по ID' },
   { command: 'usage', description: 'Токены OpenAI по группе (админы)' },
   { command: 'help', description: 'Как пользоваться ботом' },
   { command: 'privacy', description: 'Обработка данных' },

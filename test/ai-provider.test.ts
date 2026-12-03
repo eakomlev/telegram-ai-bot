@@ -18,7 +18,7 @@ import { config, parseConfig } from '../src/config.js';
 test('active models follow the explicit provider', () => {
   assert.equal(activeTextModel('openai'), config.OPENAI_MODEL);
   assert.equal(activeTextModel('grok'), config.GROK_MODEL);
-  assert.equal(config.GROK_MODEL, 'grok-4.7');
+  assert.equal(config.GROK_MODEL, 'grok-4.3');
   assert.equal(activeTextModel(), config.OPENAI_MODEL);
 
   assert.equal(activeNewsModel('grok'), config.GROK_NEWS_MODEL.trim() || config.GROK_MODEL);
@@ -42,7 +42,7 @@ test('web search tool drops OpenAI-only fields for grok', () => {
 });
 
 test('gpt-6 reasoning options apply only for the openai provider', () => {
-  assert.deepEqual(chatCompletionModelOptions('grok-4.7'), { model: 'grok-4.7' });
+  assert.deepEqual(chatCompletionModelOptions('grok-4.3'), { model: 'grok-4.3' });
   const grokCompletion = chatCompletionModelOptions('gpt-6-sol', 'grok');
   assert.deepEqual(grokCompletion, { model: 'gpt-6-sol' });
   assert.equal('reasoning_effort' in grokCompletion, false);
@@ -52,13 +52,15 @@ test('gpt-6 reasoning options apply only for the openai provider', () => {
 
 test('image generate params stay provider-specific and cap the prompt', () => {
   const openai = buildImageGenerateParams('x', 'openai');
-  assert.equal(openai.model, config.OPENAI_IMAGE_MODEL);
+  assert.equal(openai.model, 'gpt-image-2.6-flare');
   assert.equal(openai.size, '1024x1024');
+  assert.equal(openai.quality, 'low');
   assert.equal(openai.n, 1);
   assert.equal('response_format' in openai, false);
 
   const grok = buildImageGenerateParams('x', 'grok');
   assert.equal(grok.model, 'grok-imagine-image-2.0');
+  assert.equal(grok.quality, 'low');
   assert.equal(grok.n, 1);
   assert.equal('size' in grok, false);
   assert.equal('aspect_ratio' in grok, false);
@@ -70,14 +72,14 @@ test('image generate params stay provider-specific and cap the prompt', () => {
 });
 
 test('grok usage prices are separate from OpenAI', () => {
-  assert.equal(estimateTextCostUsd(1_000_000, 1_000_000, 'grok'), 8);
+  assert.equal(estimateTextCostUsd(1_000_000, 1_000_000, 'grok'), 3.75);
   assert.equal(estimateImageCostUsd(2, 'grok'), 0.08);
   const usage = buildAiUsage({
-    model: 'grok-4.7',
+    model: 'grok-4.3',
     promptTokens: 1_000_000,
     imageCount: 1,
   }, 'grok');
-  assert.equal(usage.estimatedCostUsd, 2.04);
+  assert.equal(usage.estimatedCostUsd, 1.29);
 });
 
 test('parseConfig applies grok defaults and requires the active provider key', () => {
@@ -85,12 +87,14 @@ test('parseConfig applies grok defaults and requires the active provider key', (
   assert.equal(parsed.AI_PROVIDER, 'openai');
   assert.equal(parsed.GROK_API_KEY, '');
   assert.equal(parsed.GROK_BASE_URL, 'https://api.x.ai/v1');
-  assert.equal(parsed.GROK_MODEL, 'grok-4.7');
+  assert.equal(parsed.GROK_MODEL, 'grok-4.3');
   assert.equal(parsed.GROK_NEWS_MODEL, '');
   assert.equal(parsed.GROK_CHAT_MEMORY_MODEL, '');
+  assert.equal(parsed.OPENAI_IMAGE_MODEL, 'gpt-image-2.6-flare');
+  assert.equal(parsed.OPENAI_IMAGE_USD, 0.025);
   assert.equal(parsed.GROK_IMAGE_MODEL, 'grok-imagine-image-2.0');
-  assert.equal(parsed.GROK_INPUT_USD_PER_1M_TOKENS, 2);
-  assert.equal(parsed.GROK_OUTPUT_USD_PER_1M_TOKENS, 6);
+  assert.equal(parsed.GROK_INPUT_USD_PER_1M_TOKENS, 1.25);
+  assert.equal(parsed.GROK_OUTPUT_USD_PER_1M_TOKENS, 2.5);
   assert.equal(parsed.GROK_IMAGE_USD, 0.04);
   assert.equal(parsed.GROK_MANAGEMENT_API_KEY, '');
   assert.equal(parsed.GROK_TEAM_ID, '');

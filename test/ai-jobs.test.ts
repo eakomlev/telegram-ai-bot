@@ -2,20 +2,22 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AiJobs } from '../src/core/ai-jobs.js';
 
-test('AI work returns immediately, bounds concurrency and drains on shutdown', async () => {
+test('AI work queues instead of dropping, keeps one job per chat, and drains on shutdown', async () => {
   const jobs = new AiJobs(2);
   let finish!: () => void;
   const blocked = new Promise<void>((resolve) => { finish = resolve; });
-  let completed = false;
-  assert.equal(jobs.start(1, async () => { await blocked; completed = true; }), true);
-  assert.equal(jobs.start(1, async () => {}), false, 'same chat is busy');
-  assert.equal(jobs.start(2, async () => blocked), true);
-  assert.equal(jobs.start(3, async () => {}), false, 'global limit');
+  const order: string[] = [];
+
+  assert.equal(jobs.enqueue(1, async () => { await blocked; order.push('first'); }), 'started');
+  assert.equal(jobs.enqueue(1, async () => { order.push('same-chat'); }), 'queued');
+  assert.equal(jobs.enqueue(2, async () => { await blocked; order.push('other'); }), 'started');
+  assert.equal(jobs.enqueue(3, async () => { order.push('third'); }), 'queued');
   await Promise.resolve();
-  assert.equal(completed, false);
+  assert.deepEqual(order, []);
+
   const draining = jobs.stop();
-  assert.equal(jobs.start(4, async () => {}), false, 'no new work during shutdown');
+  assert.equal(jobs.enqueue(4, async () => { order.push('late'); }), false, 'no new work during shutdown');
   finish();
   await draining;
-  assert.equal(completed, true);
+  assert.deepEqual(order, ['first', 'other', 'same-chat', 'third']);
 });

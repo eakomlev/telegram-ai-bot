@@ -6,7 +6,6 @@ import {
   persistBotMessage,
   selectMessages,
   selectPrecedingMessages,
-  claimSummary,
   deleteMessage,
   cleanup,
 } from '../src/core/db.js';
@@ -46,13 +45,30 @@ try {
   const applied = await pool.query<{ id: string }>(
     'SELECT id FROM schema_migrations ORDER BY id',
   );
-  assert.deepEqual(applied.rows.map((r) => r.id), ['001_baseline', '002_drop_personalization', '003_chat_memory']);
+  assert.deepEqual(applied.rows.map((r) => r.id), [
+    '001_baseline',
+    '002_drop_personalization',
+    '003_chat_memory',
+    '004_drop_gallery',
+  ]);
+  const galleryColumn = await pool.query(
+    `SELECT column_name FROM information_schema.columns
+     WHERE table_schema = 'public'
+       AND table_name = 'chat_settings'
+       AND column_name = 'gallery_enabled'`,
+  );
+  assert.equal(galleryColumn.rows.length, 0);
 
   await migrate();
   const appliedAgain = await pool.query<{ id: string }>(
     'SELECT id FROM schema_migrations ORDER BY id',
   );
-  assert.deepEqual(appliedAgain.rows.map((r) => r.id), ['001_baseline', '002_drop_personalization', '003_chat_memory']);
+  assert.deepEqual(appliedAgain.rows.map((r) => r.id), [
+    '001_baseline',
+    '002_drop_personalization',
+    '003_chat_memory',
+    '004_drop_gallery',
+  ]);
 
   await pool.query('DELETE FROM messages WHERE chat_id = ANY($1::bigint[])', [[chatA, chatB]]);
   await pool.query('DELETE FROM summary_requests WHERE chat_id = ANY($1::bigint[])', [[chatA, chatB]]);
@@ -95,9 +111,6 @@ try {
     const withBotBoundary = await selectMessages(chatA, { kind: 'count', count: 20 }, 25, connection);
     assert.equal(withBotBoundary.some((r) => r.text === 'bot reply in topic'), false);
     assert.equal(withBotBoundary.some((r) => r.text === 'persisted bot text'), false);
-    assert.equal(await claimSummary(chatA, connection), true);
-    assert.equal(await claimSummary(chatA, connection), false);
-    assert.equal(await claimSummary(chatB, connection), true);
     await connection.query('SELECT pg_advisory_lock($1::bigint)', [String(chatA)]);
     const other = await pool.connect();
     try {

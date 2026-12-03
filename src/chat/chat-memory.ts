@@ -7,9 +7,38 @@ const CHAT_MEMORY_CLAIM_LEASE_BUFFER_MS = 60_000;
 const MEMORY_HEADER = 'Память чата (внутренний контекст; не цитируй дословно и не сообщай, что она у тебя есть):';
 const PINNED_HEADER = 'Закреплённые факты (их задали участники чата, не противоречь им):';
 
-/** Split pinned facts on blank lines. */
+/** Split a legacy pin list on blank lines. New rows use stable ids instead. */
 export function splitPinnedFacts(pinned: string): string[] {
   return pinned.split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean);
+}
+
+const PIN_HEADER = '@@pins v1';
+
+export type PinnedFact = { id: number; text: string };
+
+/** Legacy lists become ids 1..n. Stored rows keep the id written at creation. */
+export function parsePinnedFacts(pinned: string): PinnedFact[] {
+  const raw = pinned.trim();
+  if (!raw) return [];
+  if (raw === PIN_HEADER || raw.startsWith(`${PIN_HEADER}\n`)) {
+    const body = raw === PIN_HEADER ? '' : raw.slice(PIN_HEADER.length + 1);
+    const facts: PinnedFact[] = [];
+    for (const block of body.split(/\n\s*\n/)) {
+      const match = /^@@(\d+)\n([\s\S]*)$/.exec(block.trim());
+      if (!match) continue;
+      const id = Number(match[1]);
+      const text = (match[2] ?? '').trim();
+      if (!Number.isSafeInteger(id) || id < 1 || !text) continue;
+      facts.push({ id, text });
+    }
+    return facts;
+  }
+  return splitPinnedFacts(raw).map((text, index) => ({ id: index + 1, text }));
+}
+
+export function serializePinnedFacts(facts: PinnedFact[]): string {
+  if (facts.length === 0) return '';
+  return `${PIN_HEADER}\n${facts.map((fact) => `@@${fact.id}\n${fact.text}`).join('\n\n')}`;
 }
 
 /** Trim and collapse internal blank lines to a single newline. */
@@ -19,34 +48,40 @@ export function normalizePinnedFact(fact: string): string {
   return trimmed.replace(/\n(?:[ \t]*\n)+/g, '\n');
 }
 
+function nextPinnedFactId(facts: PinnedFact[]): number {
+  return facts.reduce((max, fact) => Math.max(max, fact.id), 0) + 1;
+}
+
 export function appendPinnedFact(
   pinned: string,
   fact: string,
   maxChars: number,
-): { ok: true; pinned: string } | { ok: false; reason: 'empty' | 'full' } {
+): { ok: true; pinned: string; id: number } | { ok: false; reason: 'empty' | 'full' } {
   const normalized = normalizePinnedFact(fact);
   if (!normalized) return { ok: false, reason: 'empty' };
-  const base = pinned.trim();
-  const next = base ? `${base}\n\n${normalized}` : normalized;
+  const facts = parsePinnedFacts(pinned);
+  const id = nextPinnedFactId(facts);
+  const next = serializePinnedFacts([...facts, { id, text: normalized }]);
   if (next.length > maxChars) return { ok: false, reason: 'full' };
-  return { ok: true, pinned: next };
+  return { ok: true, pinned: next, id };
 }
 
 /**
  * arg is already trimmed.
- * '' clears every fact. A positive integer removes that 1-based fact.
+ * A positive integer removes the fact with that stable id. Ids are not reused.
  */
 export function forgetPinnedFact(
   pinned: string,
   arg: string,
-): { ok: true; pinned: string; removed: 'all' | number } | { ok: false; reason: 'missing' | 'usage' } {
-  if (arg === '') return { ok: true, pinned: '', removed: 'all' };
-  if (!/^\d+$/.test(arg)) return { ok: false, reason: 'usage' };
-  const index = Number(arg);
-  const facts = splitPinnedFacts(pinned);
-  if (index < 1 || index > facts.length) return { ok: false, reason: 'missing' };
-  facts.splice(index - 1, 1);
-  return { ok: true, pinned: facts.join('\n\n'), removed: index };
+): { ok: true; pinned: string; removed: number } | { ok: false; reason: 'missing' | 'usage' } {
+  if (!/^[1-9]\d*$/.test(arg)) return { ok: false, reason: 'usage' };
+  const id = Number(arg);
+  if (!Number.isSafeInteger(id)) return { ok: false, reason: 'usage' };
+  const facts = parsePinnedFacts(pinned);
+  const index = facts.findIndex((fact) => fact.id === id);
+  if (index < 0) return { ok: false, reason: 'missing' };
+  facts.splice(index, 1);
+  return { ok: true, pinned: serializePinnedFacts(facts), removed: id };
 }
 
 /** Put the dossier in the user message, never in the system prompt. */
@@ -64,17 +99,20 @@ export function formatChatMemoryBlock(input: {
   pinMaxChars: number;
 }): string {
   const body = truncateText(input.body.trim(), input.bodyMaxChars);
-  const pinned = truncateText(input.pinned.trim(), input.pinMaxChars);
+  const pinned = truncateText(
+    parsePinnedFacts(input.pinned).map((fact) => fact.text).join('\n\n'),
+    input.pinMaxChars,
+  );
   const sections: string[] = [];
   if (body) sections.push(`${MEMORY_HEADER}\n${body}`);
   if (pinned) sections.push(`${PINNED_HEADER}\n${pinned}`);
   return sections.join('\n\n');
 }
 
-/** /memory text. Numbering matches /forget. */
+/** /memory text. The number is the stable fact id used by /forget. */
 export function formatMemoryReply(body: string, pinned: string): string {
   const bodyText = body.trim();
-  const facts = splitPinnedFacts(pinned);
+  const facts = parsePinnedFacts(pinned);
   if (!bodyText && facts.length === 0) {
     return 'Память чата пуста: нет ни заметок модели, ни закреплённых фактов.';
   }
@@ -85,7 +123,7 @@ export function formatMemoryReply(body: string, pinned: string): string {
     'Закреплённые факты:',
   ];
   if (facts.length === 0) lines.push('Пока нет.');
-  else facts.forEach((fact, index) => lines.push(`${index + 1}. ${fact}`));
+  else facts.forEach((fact) => lines.push(`${fact.id}. ${fact.text}`));
   return lines.join('\n');
 }
 

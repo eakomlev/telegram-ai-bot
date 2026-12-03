@@ -6,7 +6,6 @@ import {
   pool,
   saveMessage,
   selectMessages,
-  claimSummary,
   cleanup,
   deleteMessage,
   ensureChatSettingsDefaults,
@@ -46,7 +45,6 @@ import { startAutoAnswerScheduler, stopAutoAnswerScheduler } from './auto-answer
 import { startChatGcScheduler, stopChatGcScheduler } from './chat/chat-gc-scheduler.js';
 import { maybeHandleMention, setBotIdentity } from './mention/mention.js';
 import { maybeRepostVideo } from './media/video.js';
-import { maybeRepostGallery } from './media/gallery.js';
 import { stopMediaJobs } from './core/media-jobs.js';
 import { startNewsScheduler, stopNewsScheduler } from './news/news-scheduler.js';
 
@@ -61,12 +59,11 @@ const help = `Я сохраняю текстовые сообщения и по�
 /summary 7d — за неделю
 /verse — то же самое, но саммари в стихах
 /verse 24h — стихотворное саммари за сутки
-/gif — по последним сообщениям подобрать шуточную GIF-реакцию
-/gif 40 — то же по 40 сообщениям (можно 24h / 7d)
+/gif — шуточная GIF по сообщениям за последние 10 минут
 /settings — настройки группы (только администраторы)
 /memory — память чата и закреплённые факты
 /remember текст — добавить закреплённый факт
-/forget — очистить закреплённые факты; /forget N — удалить факт номер N
+/forget ID — удалить закреплённый факт с этим ID
 /usage — токены по группе за текущий месяц (админы)
 /privacy — обработка данных
 /chatid — ID группы для настройки доступа
@@ -87,7 +84,7 @@ const joinWelcome = `Привет! Я в чате.
 Могу коротко рассказать, чем полезен участникам:
 • упомяните меня (@бот) или ответьте на моё сообщение — отвечу;
 • киньте отдельным сообщением ссылку на YouTube Shorts, TikTok, Instagram Reels или VK Клип — скачаю видео;
-• /gif — шуточная GIF по недавним сообщениям;
+• /gif — шуточная GIF по сообщениям за последние 10 минут;
 • /summary и /verse — саммари переписки (иногда только для админов — смотрите настройки чата).
 
 Историю до моего появления в чате я не вижу.
@@ -322,10 +319,6 @@ async function runSummary(ctx: Context, style: SummaryStyle) {
       await ctx.reply('Пока нет сохранённых сообщений за этот период. Проверьте Privacy Mode в @BotFather.');
       return;
     }
-    if (!(await claimSummary(ctx.chat!.id, connection))) {
-      await ctx.reply(`Слишком частые запросы. Между саммари нужно подождать ${config.SUMMARY_COOLDOWN_SECONDS} сек.`);
-      return;
-    }
     connection.release();
     released = true;
     const prepared = prepareMessages(rows, config.MAX_INPUT_CHARS);
@@ -422,7 +415,6 @@ async function store(ctx: Context) {
     if (await maybeHandleMention(ctx)) return;
     await maybeEnqueueAutoAnswer(ctx);
     await maybeRepostVideo(ctx);
-    await maybeRepostGallery(ctx);
   }
 }
 bot.on(['message:text', 'message:caption', 'edited_message'], store);

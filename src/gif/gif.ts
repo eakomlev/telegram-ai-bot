@@ -2,20 +2,9 @@ import type { Context } from 'grammy';
 import { suggestGifReaction } from '../ai/ai.js';
 import { resolveChatSettings } from '../chat/chat-settings.js';
 import { config } from '../config.js';
-import { pool, recordOpenAiUsage, selectMessages } from '../core/db.js';
-import { parseSelection, prepareMessages } from '../summary/summary.js';
+import { pool, recordOpenAiUsage, selectRecentHumanMessages } from '../core/db.js';
+import { prepareMessages } from '../summary/summary.js';
 import { pickRandomUrl, searchGiphyAnimations } from './giphy.js';
-
-const recentGif = new Map<number, number>();
-
-function claimGifSlot(chatId: number) {
-  const now = Date.now();
-  const cooldown = config.GIF_COOLDOWN_SECONDS * 1000;
-  for (const [id, time] of recentGif) if (now - time >= cooldown) recentGif.delete(id);
-  if (recentGif.has(chatId)) return false;
-  recentGif.set(chatId, now);
-  return true;
-}
 
 export async function runGifReaction(ctx: Context) {
   if (config.GIF_ENABLED !== 'true') {
@@ -29,20 +18,6 @@ export async function runGifReaction(ctx: Context) {
 
   const chatId = ctx.chat!.id;
   const settings = await resolveChatSettings(chatId);
-  const defaultCount = Math.min(
-    settings.defaultMessageCount,
-    config.GIF_DEFAULT_MESSAGE_COUNT,
-    config.GIF_MAX_MESSAGE_COUNT,
-  );
-
-  let selection;
-  try {
-    const match = typeof ctx.match === 'string' ? ctx.match : ctx.match?.[0] ?? '';
-    selection = parseSelection(match, defaultCount, config.GIF_MAX_MESSAGE_COUNT, config.RETENTION_DAYS, '/gif');
-  } catch (error) {
-    await ctx.reply((error as Error).message);
-    return;
-  }
 
   if (settings.summaryAdminOnly) {
     if (!ctx.from || ctx.msg?.sender_chat) {
@@ -56,19 +31,20 @@ export async function runGifReaction(ctx: Context) {
     }
   }
 
-  if (!claimGifSlot(chatId)) {
-    await ctx.reply(`Подождите ${config.GIF_COOLDOWN_SECONDS} сек. между запросами /gif.`);
-    return;
-  }
-
   const status = await ctx.reply('⏳ Смотрю переписку и ищу смешную GIF…');
-  const failText = 'Не удалось подобрать GIF. Попробуйте позже или уменьшите N.';
+  const failText = 'Не удалось подобрать GIF. Попробуйте позже.';
   const connection = await pool.connect();
   let released = false;
   try {
-    const rows = await selectMessages(chatId, selection, ctx.msg!.message_id, connection);
+    const rows = await selectRecentHumanMessages(
+      chatId,
+      ctx.msg!.message_id,
+      config.GIF_LOOKBACK_MINUTES,
+      config.GIF_MAX_MESSAGE_COUNT,
+      connection,
+    );
     if (!rows.length) {
-      await ctx.api.editMessageText(chatId, status.message_id, 'Пока нет сохранённых сообщений. Проверьте Privacy Mode в @BotFather.');
+      await ctx.api.editMessageText(chatId, status.message_id, 'За последние 10 минут нет сохранённых сообщений. Проверьте Privacy Mode в @BotFather, если в чате только что писали.');
       return;
     }
     connection.release();

@@ -28,12 +28,14 @@ export async function rememberChatFact(ctx: Context): Promise<void> {
   }
 
   let failure: 'empty' | 'full' | undefined;
+  let rememberedId = 0;
   const status = await withChatMemoryPins(ctx.chat!.id, (pinned) => {
     const result = appendPinnedFact(pinned, fact, config.CHAT_MEMORY_PIN_MAX_CHARS);
     if (!result.ok) {
       failure = result.reason;
       return null;
     }
+    rememberedId = result.id;
     return result.pinned;
   });
   if (status === 'conflict') {
@@ -48,18 +50,19 @@ export async function rememberChatFact(ctx: Context): Promise<void> {
     await ctx.reply('Напишите факт после команды: /remember текст');
     return;
   }
-  await ctx.reply('Запомнил.');
+  await ctx.reply(`Запомнил. ID факта: ${rememberedId}.`);
 }
 
 export async function forgetChatFact(ctx: Context): Promise<void> {
   const arg = commandArgument(ctx).trim();
-  if (arg !== '' && !/^\d+$/.test(arg)) {
-    await ctx.reply('Использование: /forget — очистить все факты; /forget N — удалить факт номер N из /memory.');
+  const usage = 'Укажите ID факта из /memory: /forget 3';
+  if (!/^[1-9]\d*$/.test(arg)) {
+    await ctx.reply(usage);
     return;
   }
 
   let failure: 'missing' | 'usage' | undefined;
-  let removed: 'all' | number | undefined;
+  let removed = 0;
   const status = await withChatMemoryPins(ctx.chat!.id, (pinned) => {
     const result = forgetPinnedFact(pinned, arg);
     if (!result.ok) {
@@ -74,15 +77,11 @@ export async function forgetChatFact(ctx: Context): Promise<void> {
     return;
   }
   if (failure === 'usage') {
-    await ctx.reply('Использование: /forget — очистить все факты; /forget N — удалить факт номер N из /memory.');
+    await ctx.reply(usage);
     return;
   }
   if (failure === 'missing') {
     await ctx.reply('Такого факта нет.');
-    return;
-  }
-  if (removed === 'all') {
-    await ctx.reply('Закреплённые факты очищены. Память модели не трогал.');
     return;
   }
   await ctx.reply(`Удалил факт ${removed}.`);

@@ -11,24 +11,24 @@ import {
 } from '../src/ai/usage.js';
 
 test('estimates text cost from env prices', () => {
-  // 1M in + 1M out at defaults 2 / 10 (gpt-6-sol)
-  assert.equal(estimateTextCostUsd(1_000_000, 1_000_000), 12);
-  assert.ok(Math.abs(estimateTextCostUsd(1000, 500) - 0.007) < 1e-9);
+  // 1M in + 1M out at setup-env rates 1 / 5 (gpt-6.1-terra)
+  assert.equal(estimateTextCostUsd(1_000_000, 1_000_000), 6);
+  assert.ok(Math.abs(estimateTextCostUsd(1000, 500) - 0.0035) < 1e-9);
 });
 
 test('estimates image cost', () => {
-  assert.equal(estimateImageCostUsd(2), 0.022);
+  assert.equal(estimateImageCostUsd(2), 0.05);
   assert.equal(estimateImageCostUsd(0), 0);
 });
 
 test('buildAiUsage combines text and images', () => {
   const usage = buildAiUsage({
-    model: 'gpt-6-sol',
+    model: 'gpt-6.1-terra',
     promptTokens: 1_000_000,
     completionTokens: 0,
     imageCount: 1,
   });
-  assert.equal(usage.estimatedCostUsd, 2 + 0.011);
+  assert.equal(usage.estimatedCostUsd, 1.025);
   assert.equal(usage.imageCount, 1);
 });
 

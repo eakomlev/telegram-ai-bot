@@ -82,14 +82,26 @@ test('messageHasAnyMention detects @ and text_mention', () => {
   assert.equal(messageHasAnyMention(textMessage('Привет всем')), false);
 });
 
-test('isUrlOnlyMediaCandidate matches standalone video/gallery links', () => {
+test('isUrlOnlyMediaCandidate matches standalone video links', () => {
   assert.equal(
     isUrlOnlyMediaCandidate('https://www.youtube.com/shorts/abcdefghijk'),
     true,
   );
   assert.equal(
-    isUrlOnlyMediaCandidate('https://www.instagram.com/p/AbCdEfGhIjK/'),
+    isUrlOnlyMediaCandidate('https://www.instagram.com/reel/AbCdEfGhIjK/'),
     true,
+  );
+  assert.equal(
+    isUrlOnlyMediaCandidate('https://www.instagram.com/p/AbCdEfGhIjK/'),
+    false,
+  );
+  assert.equal(
+    isUrlOnlyMediaCandidate('https://x.com/user/status/1234567890'),
+    false,
+  );
+  assert.equal(
+    isUrlOnlyMediaCandidate('https://www.wildberries.ru/catalog/95979396/detail.aspx'),
+    false,
   );
   assert.equal(
     isUrlOnlyMediaCandidate('Смотрите https://www.youtube.com/shorts/abcdefghijk'),
@@ -125,6 +137,22 @@ test('shouldEnqueueAutoAnswer skips replies, mentions, commands, bot authors, me
   assert.equal(
     shouldEnqueueAutoAnswer(textMessage('https://www.youtube.com/shorts/abcdefghijk')),
     false,
+  );
+  assert.equal(
+    shouldEnqueueAutoAnswer(textMessage('https://www.instagram.com/p/AbCdEfGhIjK/?img_index=1')),
+    false,
+  );
+  assert.equal(
+    shouldEnqueueAutoAnswer(textMessage('https://www.wildberries.ru/catalog/95979396/detail.aspx?targetUrl=GP')),
+    false,
+  );
+  assert.equal(
+    shouldEnqueueAutoAnswer(textMessage('https://example.com/how-to-когда')),
+    false,
+  );
+  assert.equal(
+    shouldEnqueueAutoAnswer(textMessage('Кто знает этот сайт https://example.com/how ?')),
+    true,
   );
   assert.equal(
     shouldEnqueueAutoAnswer(textMessage('бот отвечает', {
@@ -278,10 +306,13 @@ test('trimAutoAnswerContext drops oldest whole messages then truncates newest', 
 test('auto-answer Responses params follow web search, medium reasoning, thread and memory', async () => {
   const {
     assertAutoAnswerResponsesResult,
+    autoAnswerUsesWebSearch,
     buildAutoAnswerResponsesCreateParams,
     buildWebSearchTool,
   } = await import('../src/ai/ai.js');
   const { config } = await import('../src/config.js');
+  assert.equal(config.AUTO_ANSWER_WEB_SEARCH, 'true');
+  assert.equal(autoAnswerUsesWebSearch(), true);
 
   const withSearch = buildAutoAnswerResponsesCreateParams('Где парковка?', 'Ann', [], {
     webSearch: true,

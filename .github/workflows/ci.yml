@@ -45,3 +45,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t telegram-ai-bot:ci .
+      - run: docker run --rm --entrypoint sh telegram-ai-bot:ci -c 'command -v yt-dlp >/dev/null && command -v ffmpeg >/dev/null && ! command -v gallery-dl'

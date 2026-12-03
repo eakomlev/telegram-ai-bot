@@ -1,7 +1,6 @@
 import { InlineKeyboard, type Context } from 'grammy';
 import {
   cycleDefaultCount,
-  cycleMediaCooldown,
   cycleResponseTone,
   cycleSarcasmLevel,
   defaultChatSettings,
@@ -45,9 +44,6 @@ function settingsKeyboard(settings: ChatSettings) {
     .text(`${on(settings.autoAnswerEnabled)} Автоответ на вопросы без ответа`, `${PREFIX}autoans`)
     .row()
     .text(`${on(settings.videoEnabled)} Видео`, `${PREFIX}video`)
-    .text(`${on(settings.galleryEnabled)} Картинки`, `${PREFIX}gallery`)
-    .row()
-    .text(`Пауза медиа: ${settings.mediaCooldownSeconds}с`, `${PREFIX}cool`)
     .row()
     .text(`${on(settings.newsEnabled)} Ежедневная новость`, `${PREFIX}news`)
     .row()
@@ -71,17 +67,10 @@ async function applyAction(
       return saveChatSettings(chatId, { ...settings, summaryAdminOnly: !settings.summaryAdminOnly });
     case 'video':
       return saveChatSettings(chatId, { ...settings, videoEnabled: !settings.videoEnabled });
-    case 'gallery':
-      return saveChatSettings(chatId, { ...settings, galleryEnabled: !settings.galleryEnabled });
     case 'count':
       return saveChatSettings(chatId, {
         ...settings,
         defaultMessageCount: cycleDefaultCount(settings.defaultMessageCount),
-      });
-    case 'cool':
-      return saveChatSettings(chatId, {
-        ...settings,
-        mediaCooldownSeconds: cycleMediaCooldown(settings.mediaCooldownSeconds),
       });
     case 'sarcasm':
       return saveChatSettings(chatId, {

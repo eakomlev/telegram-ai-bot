@@ -8,7 +8,6 @@ import {
 } from '../src/ai/ai.js';
 import {
   cycleDefaultCount,
-  cycleMediaCooldown,
   cycleResponseTone,
   cycleSarcasmLevel,
   defaultChatSettings,
@@ -19,12 +18,6 @@ import {
 test('cycles default message counts within max', () => {
   assert.equal(cycleDefaultCount(100), 200);
   assert.equal(cycleDefaultCount(1000), 50);
-});
-
-test('cycles media cooldown steps', () => {
-  assert.equal(cycleMediaCooldown(10), 15);
-  assert.equal(cycleMediaCooldown(30), 60);
-  assert.equal(cycleMediaCooldown(300), 10);
 });
 
 test('cycles sarcasm level from 0 to 100', () => {
@@ -54,6 +47,8 @@ test('defaults and format mention admin-only controls', () => {
   const text = formatSettings(settings);
   assert.match(text, /Саммари только админам/);
   assert.match(text, /Автозагрузка видео/);
+  assert.doesNotMatch(text, /Автозагрузка картинок/);
+  assert.doesNotMatch(text, /Картинки/);
   assert.match(text, /Сарказм:/);
   assert.match(text, /Тон ответа: Джентльмен/);
   assert.match(text, /Автоответ на вопросы без ответа: выкл/);

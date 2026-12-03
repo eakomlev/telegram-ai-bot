@@ -178,7 +178,6 @@ export type ChatSettingsRow = {
   summary_admin_only: boolean;
   default_message_count: number;
   video_enabled: boolean;
-  gallery_enabled: boolean;
   media_cooldown_seconds: number;
   sarcasm_level: number;
   response_tone: string;
@@ -196,7 +195,7 @@ export type DueNewsChat = {
 
 export async function getChatSettingsRow(chatId: number): Promise<ChatSettingsRow | undefined> {
   const result = await pool.query<ChatSettingsRow>(
-    `SELECT summary_admin_only, default_message_count, video_enabled, gallery_enabled, media_cooldown_seconds,
+    `SELECT summary_admin_only, default_message_count, video_enabled, media_cooldown_seconds,
             sarcasm_level, response_tone, mention_enabled, news_enabled, news_spheres, news_next_run_at, news_last_sent_on,
             auto_answer_enabled
      FROM chat_settings WHERE chat_id = $1`,
@@ -208,15 +207,14 @@ export async function getChatSettingsRow(chatId: number): Promise<ChatSettingsRo
 export async function upsertChatSettings(chatId: number, row: ChatSettingsRow) {
   await pool.query(
     `INSERT INTO chat_settings (
-      chat_id, summary_admin_only, default_message_count, video_enabled, gallery_enabled, media_cooldown_seconds,
+      chat_id, summary_admin_only, default_message_count, video_enabled, media_cooldown_seconds,
       sarcasm_level, response_tone, mention_enabled, news_enabled, news_spheres, auto_answer_enabled,
       updated_at
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now())
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now())
     ON CONFLICT (chat_id) DO UPDATE SET
       summary_admin_only = EXCLUDED.summary_admin_only,
       default_message_count = EXCLUDED.default_message_count,
       video_enabled = EXCLUDED.video_enabled,
-      gallery_enabled = EXCLUDED.gallery_enabled,
       media_cooldown_seconds = EXCLUDED.media_cooldown_seconds,
       sarcasm_level = EXCLUDED.sarcasm_level,
       response_tone = EXCLUDED.response_tone,
@@ -230,7 +228,6 @@ export async function upsertChatSettings(chatId: number, row: ChatSettingsRow) {
       row.summary_admin_only,
       row.default_message_count,
       row.video_enabled,
-      row.gallery_enabled,
       row.media_cooldown_seconds,
       row.sarcasm_level,
       row.response_tone,
@@ -332,18 +329,18 @@ export async function deleteChatSettings(chatId: number) {
 export async function ensureChatSettingsDefaults(chatId: number) {
   await pool.query(
     `INSERT INTO chat_settings (
-      chat_id, summary_admin_only, default_message_count, video_enabled, gallery_enabled,
+      chat_id, summary_admin_only, default_message_count, video_enabled,
       media_cooldown_seconds, sarcasm_level, response_tone, mention_enabled, news_enabled,
       news_spheres, auto_answer_enabled, updated_at
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'gentleman', true, false, '{}', false, now())
+    ) VALUES ($1, $2, $3, $4, $5, $6, 'gentleman', true, false, '{}', false, now())
     ON CONFLICT (chat_id) DO NOTHING`,
     [
       String(chatId),
       config.SUMMARY_ADMIN_ONLY === 'true',
       config.DEFAULT_MESSAGE_COUNT,
       config.VIDEO_ENABLED === 'true',
-      config.GALLERY_ENABLED === 'true',
-      config.MEDIA_COOLDOWN_SECONDS ?? config.VIDEO_COOLDOWN_SECONDS,
+      // Legacy NOT NULL column. Downloads are queued, so this value is not a pause.
+      10,
       config.SUMMARY_SARCASM_PERCENT,
     ],
   );
@@ -820,6 +817,24 @@ export async function selectPrecedingMessagesForAutoAnswer(params: {
   });
 }
 
+/** Human messages in a recent window, newest capped, returned chronologically. */
+export async function selectRecentHumanMessages(
+  chatId: number,
+  beforeId: number,
+  lookbackMinutes: number,
+  maxMessages: number,
+  connection: pg.PoolClient,
+) {
+  const result = await connection.query<ChatMessage>(`
+    SELECT message_id, author, text, sent_at FROM messages
+    WHERE chat_id = $1 AND message_id < $2
+      AND is_bot = false
+      AND sent_at >= now() - ($3::int * interval '1 minute')
+    ORDER BY sent_at DESC, message_id DESC LIMIT $4`,
+  [String(chatId), beforeId, lookbackMinutes, maxMessages]);
+  return result.rows.reverse();
+}
+
 export async function selectMessages(chatId: number, selection: Selection, beforeId: number, connection: pg.PoolClient) {
   const result = await connection.query<ChatMessage>(`
     SELECT message_id, author, text, sent_at FROM messages
@@ -830,14 +845,6 @@ export async function selectMessages(chatId: number, selection: Selection, befor
   [String(chatId), beforeId, selection.kind === 'hours' ? selection.hours : config.RETENTION_DAYS * 24,
     selection.kind === 'count' ? selection.count : config.MAX_MESSAGE_COUNT]);
   return result.rows.reverse();
-}
-
-export async function claimSummary(chatId: number, connection: pg.PoolClient): Promise<boolean> {
-  const result = await connection.query(`INSERT INTO summary_requests (chat_id, requested_at) VALUES ($1, now())
-    ON CONFLICT (chat_id) DO UPDATE SET requested_at = now()
-    WHERE summary_requests.requested_at <= now() - ($2::int * interval '1 second')
-    RETURNING chat_id`, [String(chatId), config.SUMMARY_COOLDOWN_SECONDS]);
-  return result.rowCount === 1;
 }
 
 export async function listKnownChatIds(): Promise<number[]> {

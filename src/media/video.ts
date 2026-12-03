@@ -152,5 +152,5 @@ export async function maybeRepostVideo(ctx: Context) {
     ...(ctx.message.message_thread_id ? { message_thread_id: ctx.message.message_thread_id } : {}) };
   // Cache hits skip the download queue so repeats are instant.
   if (await sendCached(ctx, source, reply)) return;
-  await enqueueMedia(ctx, () => repost(ctx, source), { cooldownSeconds: settings.mediaCooldownSeconds });
+  await enqueueMedia(ctx, () => repost(ctx, source));
 }

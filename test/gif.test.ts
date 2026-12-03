@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildGifReactionSystemPrompt, chatCompletionModelOptions } from '../src/ai/ai.js';
 import { pickRandomUrl } from '../src/gif/giphy.js';
-import { parseSelection } from '../src/summary/summary.js';
 
 test('gif reaction prompt asks for JSON search query', () => {
   const prompt = buildGifReactionSystemPrompt(0);
@@ -19,11 +18,6 @@ test('chatCompletionModelOptions sets reasoning_effort none for gpt-6', () => {
     reasoning_effort: 'none',
   });
   assert.deepEqual(chatCompletionModelOptions('gpt-4.1-mini'), { model: 'gpt-4.1-mini' });
-});
-
-test('parseSelection accepts /gif-sized counts', () => {
-  assert.deepEqual(parseSelection('40', 40, 80, 30, '/gif'), { kind: 'count', count: 40 });
-  assert.throws(() => parseSelection('500', 40, 80, 30, '/gif'), /\/gif/);
 });
 
 test('pickRandomUrl returns undefined for empty list', () => {

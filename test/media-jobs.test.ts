@@ -3,22 +3,25 @@ import test from 'node:test';
 import type { Context } from 'grammy';
 import { enqueueMedia } from '../src/core/media-jobs.js';
 
-test('short cooldown in another chat cannot expire a long cooldown', async () => {
-  const original = Date.now;
-  let now = 1_000_000;
-  Date.now = () => now;
+test('media links queue and run in order when the worker is busy', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
   const calls: number[] = [];
-  const ctx = (id: number) => ({ chat: { id }, reply: async () => {} }) as unknown as Context;
-  try {
-    await enqueueMedia(ctx(1), async () => { calls.push(1); }, { cooldownSeconds: 300 });
-    await Promise.resolve();
-    now += 11_000;
-    await enqueueMedia(ctx(2), async () => { calls.push(2); }, { cooldownSeconds: 10 });
-    await Promise.resolve();
-    await enqueueMedia(ctx(1), async () => { calls.push(1); }, { cooldownSeconds: 300 });
-    assert.deepEqual(calls, [1, 2]);
-    now += 300_000;
-    await enqueueMedia(ctx(1), async () => { calls.push(1); }, { cooldownSeconds: 300 });
-    assert.deepEqual(calls, [1, 2, 1]);
-  } finally { Date.now = original; }
+  const notices: number[] = [];
+  const ctx = (id: number) => ({
+    chat: { id },
+    reply: async () => { notices.push(id); },
+  }) as unknown as Context;
+
+  await enqueueMedia(ctx(1), async () => { await gate; calls.push(1); });
+  await enqueueMedia(ctx(2), async () => { calls.push(2); });
+  await enqueueMedia(ctx(1), async () => { calls.push(1); });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(notices, [2, 1]);
+
+  release();
+  for (let i = 0; i < 10 && calls.length < 3; i += 1) {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+  assert.deepEqual(calls, [1, 2, 1]);
 });

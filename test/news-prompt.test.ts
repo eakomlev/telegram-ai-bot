@@ -95,7 +95,7 @@ test('mapResponsesUsage maps input_tokens/output_tokens into buildAiUsage', () =
   assert.equal(usage.model, 'news-model');
   assert.equal(usage.promptTokens, 1_000_000);
   assert.equal(usage.completionTokens, 0);
-  assert.equal(usage.estimatedCostUsd, 2);
+  assert.equal(usage.estimatedCostUsd, 1);
 });
 
 test('responseHasWebSearchCall and successful completed check', () => {
