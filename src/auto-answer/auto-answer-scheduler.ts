@@ -2,7 +2,7 @@ import type { Api } from 'grammy';
 import { replyToUnansweredQuestion } from '../ai/ai.js';
 import { formatContextLine, trimPrecedingContext, type ChatContextMessage } from '../chat/chat-context.js';
 import { formatChatMemoryBlock } from '../chat/chat-memory.js';
-import { resolveChatSettings, type ResponseTone } from '../chat/chat-settings.js';
+import { resolveChatSettings, type Generation, type ResponseTone } from '../chat/chat-settings.js';
 import { allowedChatIds, config } from '../config.js';
 import {
   claimPendingAutoAnswer,
@@ -118,6 +118,7 @@ async function ensureAnswerText(
   lease: Date,
   sarcasmLevel: number,
   responseTone: ResponseTone,
+  generation: Generation,
 ): Promise<string | undefined> {
   // Send retry: answer_text already set — skip OpenAI and context reload.
   if (!needsOpenAiGeneration(row.answerText)) return row.answerText!.trim();
@@ -149,7 +150,7 @@ async function ensureAnswerText(
       sarcasmLevel,
       contextMessages,
       responseTone,
-      { threadBlock, memoryBlock },
+      { threadBlock, memoryBlock, generation },
     ));
   } catch (error) {
     console.error('Auto-answer OpenAI failed', {
@@ -190,6 +191,7 @@ async function postAutoAnswer(api: Api, row: PendingAutoAnswer) {
     lease,
     settings.sarcasmLevel,
     settings.responseTone,
+    settings.generation,
   );
   if (!answer) return;
 

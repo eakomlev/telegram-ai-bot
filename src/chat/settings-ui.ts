@@ -1,10 +1,12 @@
 import { InlineKeyboard, type Context } from 'grammy';
 import {
   cycleDefaultCount,
+  cycleGeneration,
   cycleResponseTone,
   cycleSarcasmLevel,
   defaultChatSettings,
   formatSettings,
+  generationLabel,
   resolveChatSettings,
   responseToneLabel,
   saveChatSettings,
@@ -38,6 +40,8 @@ function settingsKeyboard(settings: ChatSettings) {
     .text(`Сарказм: ${settings.sarcasmLevel}%`, `${PREFIX}sarcasm`)
     .row()
     .text(`Тон: ${responseToneLabel(settings.responseTone)}`, `${PREFIX}tone`)
+    .row()
+    .text(`Поколение: ${generationLabel(settings.generation)}`, `${PREFIX}gen`)
     .row()
     .text(`${on(settings.mentionEnabled)} Ответы на @упоминания`, `${PREFIX}mention`)
     .row()
@@ -81,6 +85,11 @@ async function applyAction(
       return saveChatSettings(chatId, {
         ...settings,
         responseTone: cycleResponseTone(settings.responseTone),
+      });
+    case 'gen':
+      return saveChatSettings(chatId, {
+        ...settings,
+        generation: cycleGeneration(settings.generation),
       });
     case 'mention':
       return saveChatSettings(chatId, { ...settings, mentionEnabled: !settings.mentionEnabled });

@@ -181,6 +181,7 @@ export type ChatSettingsRow = {
   media_cooldown_seconds: number;
   sarcasm_level: number;
   response_tone: string;
+  generation: string;
   mention_enabled: boolean;
   news_enabled: boolean;
   news_spheres: string[];
@@ -196,7 +197,7 @@ export type DueNewsChat = {
 export async function getChatSettingsRow(chatId: number): Promise<ChatSettingsRow | undefined> {
   const result = await pool.query<ChatSettingsRow>(
     `SELECT summary_admin_only, default_message_count, video_enabled, media_cooldown_seconds,
-            sarcasm_level, response_tone, mention_enabled, news_enabled, news_spheres, news_next_run_at, news_last_sent_on,
+            sarcasm_level, response_tone, generation, mention_enabled, news_enabled, news_spheres, news_next_run_at, news_last_sent_on,
             auto_answer_enabled
      FROM chat_settings WHERE chat_id = $1`,
     [String(chatId)],
@@ -209,8 +210,8 @@ export async function upsertChatSettings(chatId: number, row: ChatSettingsRow) {
     `INSERT INTO chat_settings (
       chat_id, summary_admin_only, default_message_count, video_enabled, media_cooldown_seconds,
       sarcasm_level, response_tone, mention_enabled, news_enabled, news_spheres, auto_answer_enabled,
-      updated_at
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now())
+      generation, updated_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now())
     ON CONFLICT (chat_id) DO UPDATE SET
       summary_admin_only = EXCLUDED.summary_admin_only,
       default_message_count = EXCLUDED.default_message_count,
@@ -222,6 +223,7 @@ export async function upsertChatSettings(chatId: number, row: ChatSettingsRow) {
       news_enabled = EXCLUDED.news_enabled,
       news_spheres = EXCLUDED.news_spheres,
       auto_answer_enabled = EXCLUDED.auto_answer_enabled,
+      generation = EXCLUDED.generation,
       updated_at = now()`,
     [
       String(chatId),
@@ -235,6 +237,7 @@ export async function upsertChatSettings(chatId: number, row: ChatSettingsRow) {
       row.news_enabled,
       row.news_spheres,
       row.auto_answer_enabled,
+      row.generation,
     ],
   );
 }
@@ -330,9 +333,9 @@ export async function ensureChatSettingsDefaults(chatId: number) {
   await pool.query(
     `INSERT INTO chat_settings (
       chat_id, summary_admin_only, default_message_count, video_enabled,
-      media_cooldown_seconds, sarcasm_level, response_tone, mention_enabled, news_enabled,
+      media_cooldown_seconds, sarcasm_level, response_tone, generation, mention_enabled, news_enabled,
       news_spheres, auto_answer_enabled, updated_at
-    ) VALUES ($1, $2, $3, $4, $5, $6, 'gentleman', true, false, '{}', false, now())
+    ) VALUES ($1, $2, $3, $4, $5, $6, 'gentleman', 'none', true, false, '{}', false, now())
     ON CONFLICT (chat_id) DO NOTHING`,
     [
       String(chatId),

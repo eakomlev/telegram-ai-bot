@@ -1,6 +1,7 @@
 import type { Api } from 'grammy';
 import { generateInterestingNews } from '../ai/ai.js';
 import { formatChatMemoryBlock } from '../chat/chat-memory.js';
+import { resolveChatSettings } from '../chat/chat-settings.js';
 import { config } from '../config.js';
 import { getChatMemory, recordOpenAiUsage } from '../core/db.js';
 
@@ -17,7 +18,8 @@ export async function newsMemoryBlock(chatId: number): Promise<string> {
 async function composeNews(chatId: number): Promise<{ status: 'empty' } | { status: 'ok'; text: string }> {
   const memoryBlock = await newsMemoryBlock(chatId);
   if (!memoryBlock.trim()) return { status: 'empty' };
-  const { text, usage } = await generateInterestingNews(memoryBlock);
+  const settings = await resolveChatSettings(chatId);
+  const { text, usage } = await generateInterestingNews(memoryBlock, settings.generation);
   await recordOpenAiUsage(chatId, {
     kind: 'news',
     model: usage.model,

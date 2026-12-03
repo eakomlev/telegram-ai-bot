@@ -1,0 +1,2 @@
+ALTER TABLE chat_settings
+  ADD COLUMN IF NOT EXISTS generation TEXT NOT NULL DEFAULT 'none';

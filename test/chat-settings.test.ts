@@ -8,10 +8,12 @@ import {
 } from '../src/ai/ai.js';
 import {
   cycleDefaultCount,
+  cycleGeneration,
   cycleResponseTone,
   cycleSarcasmLevel,
   defaultChatSettings,
   formatSettings,
+  sanitizeGeneration,
   sanitizeResponseTone,
 } from '../src/chat/chat-settings.js';
 
@@ -32,6 +34,20 @@ test('cycles response tone and wraps to gentleman', () => {
   assert.equal(cycleResponseTone('derzkiy'), 'gentleman');
 });
 
+test('cycles generation and wraps to ordinary', () => {
+  assert.equal(cycleGeneration('none'), 'zoomer');
+  assert.equal(cycleGeneration('zoomer'), 'millennial');
+  assert.equal(cycleGeneration('millennial'), 'boomer');
+  assert.equal(cycleGeneration('boomer'), 'none');
+});
+
+test('sanitizeGeneration falls back to none', () => {
+  assert.equal(sanitizeGeneration('zoomer'), 'zoomer');
+  assert.equal(sanitizeGeneration('boomer'), 'boomer');
+  assert.equal(sanitizeGeneration('unknown'), 'none');
+  assert.equal(sanitizeGeneration(undefined), 'none');
+});
+
 test('sanitizeResponseTone falls back to gentleman', () => {
   assert.equal(sanitizeResponseTone('pacanchik'), 'pacanchik');
   assert.equal(sanitizeResponseTone('derzkiy'), 'derzkiy');
@@ -44,6 +60,7 @@ test('defaults and format mention admin-only controls', () => {
   const settings = defaultChatSettings();
   assert.equal(settings.autoAnswerEnabled, false);
   assert.equal(settings.responseTone, 'gentleman');
+  assert.equal(settings.generation, 'none');
   const text = formatSettings(settings);
   assert.match(text, /Саммари только админам/);
   assert.match(text, /Автозагрузка видео/);
@@ -51,6 +68,7 @@ test('defaults and format mention admin-only controls', () => {
   assert.doesNotMatch(text, /Картинки/);
   assert.match(text, /Сарказм:/);
   assert.match(text, /Тон ответа: Джентльмен/);
+  assert.match(text, /Поколение: Обычный/);
   assert.match(text, /Автоответ на вопросы без ответа: выкл/);
   assert.doesNotMatch(text, /Персонализация/);
   assert.match(text, /Ежедневная новость: выкл/);
@@ -105,6 +123,17 @@ test('summary prompt includes response tone only when not gentleman', () => {
   assert.match(derzkiy, /дерзкий/);
   assert.match(derzkiy, /супер-дерзко/);
   assert.match(derzkiy, /остроумно/);
+});
+
+test('prompts include the selected generation voice', () => {
+  assert.doesNotMatch(buildSummarySystemPrompt(0, 'plain', 'gentleman', 'none'), /Поколение —/);
+  assert.match(buildSummarySystemPrompt(0, 'plain', 'gentleman', 'zoomer'), /Поколение — зумер/);
+  assert.match(buildSummarySystemPrompt(0, 'verse', 'gentleman', 'millennial'), /Поколение — миллениал/);
+  assert.match(buildMentionSystemPrompt(0, true, 2, false, false, 'gentleman', { generation: 'boomer' }), /Поколение — бумер/);
+  assert.match(buildMentionSystemPrompt(0, true, 2, false, true, 'gentleman', { generation: 'zoomer' }), /кринж/);
+  assert.match(buildAutoAnswerSystemPrompt(0, 'gentleman', { generation: 'millennial' }), /лампово/);
+  assert.match(buildGifReactionSystemPrompt(0, 'gentleman', 'boomer'), /нейтральным английским/);
+  assert.doesNotMatch(buildGifReactionSystemPrompt(0, 'gentleman', 'none'), /Поколение —/);
 });
 
 test('mention and auto-answer prompts respect response tone', () => {

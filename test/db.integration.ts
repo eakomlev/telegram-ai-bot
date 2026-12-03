@@ -50,6 +50,7 @@ try {
     '002_drop_personalization',
     '003_chat_memory',
     '004_drop_gallery',
+    '005_generation',
   ]);
   const galleryColumn = await pool.query(
     `SELECT column_name FROM information_schema.columns
@@ -68,6 +69,7 @@ try {
     '002_drop_personalization',
     '003_chat_memory',
     '004_drop_gallery',
+    '005_generation',
   ]);
 
   await pool.query('DELETE FROM messages WHERE chat_id = ANY($1::bigint[])', [[chatA, chatB]]);

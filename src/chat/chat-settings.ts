@@ -10,6 +10,15 @@ export const RESPONSE_TONE_LABELS: Record<ResponseTone, string> = {
   derzkiy: 'Дерзкий',
 };
 
+export const GENERATIONS = ['none', 'zoomer', 'millennial', 'boomer'] as const;
+export type Generation = (typeof GENERATIONS)[number];
+export const GENERATION_LABELS: Record<Generation, string> = {
+  none: 'Обычный',
+  zoomer: 'Зумер',
+  millennial: 'Миллениал',
+  boomer: 'Бумер',
+};
+
 export type ChatSettings = {
   summaryAdminOnly: boolean;
   defaultMessageCount: number;
@@ -17,6 +26,7 @@ export type ChatSettings = {
   mediaCooldownSeconds: number;
   sarcasmLevel: number;
   responseTone: ResponseTone;
+  generation: Generation;
   mentionEnabled: boolean;
   newsEnabled: boolean;
   newsSpheres: NewsSphereId[];
@@ -45,6 +55,23 @@ export function responseToneLabel(tone: ResponseTone): string {
   return RESPONSE_TONE_LABELS[sanitizeResponseTone(tone)];
 }
 
+export function isGeneration(value: unknown): value is Generation {
+  return typeof value === 'string' && (GENERATIONS as readonly string[]).includes(value);
+}
+
+export function sanitizeGeneration(value: unknown): Generation {
+  return isGeneration(value) ? value : 'none';
+}
+
+export function cycleGeneration(current: Generation): Generation {
+  const index = GENERATIONS.indexOf(sanitizeGeneration(current));
+  return GENERATIONS[(index + 1) % GENERATIONS.length]!;
+}
+
+export function generationLabel(generation: Generation): string {
+  return GENERATION_LABELS[sanitizeGeneration(generation)];
+}
+
 export function defaultChatSettings(): ChatSettings {
   return {
     summaryAdminOnly: config.SUMMARY_ADMIN_ONLY === 'true',
@@ -53,6 +80,7 @@ export function defaultChatSettings(): ChatSettings {
     mediaCooldownSeconds: STORED_MEDIA_COOLDOWN_SECONDS,
     sarcasmLevel: config.SUMMARY_SARCASM_PERCENT,
     responseTone: 'gentleman',
+    generation: 'none',
     mentionEnabled: config.MENTION_ENABLED === 'true',
     newsEnabled: false,
     newsSpheres: [],
@@ -68,6 +96,7 @@ function fromRow(row: ChatSettingsRow): ChatSettings {
     mediaCooldownSeconds: row.media_cooldown_seconds,
     sarcasmLevel: row.sarcasm_level,
     responseTone: sanitizeResponseTone(row.response_tone),
+    generation: sanitizeGeneration(row.generation),
     mentionEnabled: row.mention_enabled ?? true,
     newsEnabled: row.news_enabled ?? false,
     newsSpheres: sanitizeSpheres(row.news_spheres ?? []),
@@ -96,6 +125,7 @@ export async function resolveChatSettings(chatId: number): Promise<ChatSettings>
     mediaCooldownSeconds: clampCooldown(row.media_cooldown_seconds),
     sarcasmLevel: clampSarcasm(row.sarcasm_level ?? 0),
     responseTone: sanitizeResponseTone(row.response_tone),
+    generation: sanitizeGeneration(row.generation),
     mentionEnabled: row.mention_enabled ?? defaultChatSettings().mentionEnabled,
     newsEnabled: row.news_enabled ?? false,
     newsSpheres: sanitizeSpheres(row.news_spheres ?? []),
@@ -110,6 +140,7 @@ export async function saveChatSettings(chatId: number, settings: ChatSettings) {
     mediaCooldownSeconds: clampCooldown(settings.mediaCooldownSeconds),
     sarcasmLevel: clampSarcasm(settings.sarcasmLevel),
     responseTone: sanitizeResponseTone(settings.responseTone),
+    generation: sanitizeGeneration(settings.generation),
     newsSpheres: sanitizeSpheres(settings.newsSpheres),
   };
   await upsertChatSettings(chatId, {
@@ -119,6 +150,7 @@ export async function saveChatSettings(chatId: number, settings: ChatSettings) {
     media_cooldown_seconds: next.mediaCooldownSeconds,
     sarcasm_level: next.sarcasmLevel,
     response_tone: next.responseTone,
+    generation: next.generation,
     mention_enabled: next.mentionEnabled,
     news_enabled: next.newsEnabled,
     news_spheres: next.newsSpheres,
@@ -154,6 +186,7 @@ export function formatSettings(settings: ChatSettings) {
     `• Сообщений по умолчанию в /summary: ${settings.defaultMessageCount}`,
     `• Сарказм: ${settings.sarcasmLevel}%`,
     `• Тон ответа: ${responseToneLabel(settings.responseTone)}`,
+    `• Поколение: ${generationLabel(settings.generation)}`,
     `• Ответы на @упоминания: ${on(settings.mentionEnabled)}`,
     `• Автоответ на вопросы без ответа: ${on(settings.autoAnswerEnabled)}`,
     `• Автозагрузка видео: ${on(settings.videoEnabled)}`,

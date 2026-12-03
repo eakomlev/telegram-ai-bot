@@ -347,6 +347,7 @@ async function runSummary(ctx: Context, style: SummaryStyle) {
         style,
         settings.responseTone,
         memoryBlock,
+        settings.generation,
       );
       await recordOpenAiUsage(ctx.chat!.id, {
         kind: 'summary',
