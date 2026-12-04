@@ -238,6 +238,26 @@ test('quotedContext reads caption text and keeps image-only quotes', () => {
   assert.equal(quotedContext({ photo: [] } as unknown as Message), undefined);
 });
 
+test('quotedContext labels our bot reply with @username, not BotFather display name', () => {
+  assert.deepEqual(
+    quotedContext({
+      text: 'Краткий ответ бота',
+      from: { id: 42, is_bot: true, first_name: 'Summary Display Name', username: 'SummaryBot' },
+    } as Message),
+    { author: '@summarybot', text: 'Краткий ответ бота' },
+  );
+  const prompt = buildMentionPrompt(
+    'что ты имел в виду?',
+    quotedContext({
+      text: 'Краткий ответ бота',
+      from: { id: 42, is_bot: true, first_name: 'Summary Display Name' },
+    } as Message),
+    defaultBudgets(),
+  );
+  assert.match(prompt, /Цитата \(@summarybot\):/);
+  assert.doesNotMatch(prompt, /Summary Display Name/);
+});
+
 test('collectMessageImageFileIds prefers the largest photo and image documents', () => {
   assert.deepEqual(
     collectMessageImageFileIds({

@@ -123,7 +123,11 @@ export function quotedContext(message: Message | undefined): { author: string; t
   const text = (message.text ?? message.caption ?? '').trim();
   const hasImage = collectMessageImageFileIds(message).length > 0;
   if (!text && !hasImage) return;
-  return { author: authorOf(message), text: text || '(изображение без подписи)' };
+  // Same label as persistBotMessage / context lines, not BotFather display name.
+  const author = botIdentity && message.from?.id === botIdentity.id
+    ? getBotAuthorLabel()
+    : authorOf(message);
+  return { author, text: text || '(изображение без подписи)' };
 }
 
 /** Detect meme intent by keywords in the user request (not the quote body alone). */

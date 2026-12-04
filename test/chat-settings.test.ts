@@ -4,7 +4,9 @@ import {
   buildAutoAnswerSystemPrompt,
   buildGifReactionSystemPrompt,
   buildMentionSystemPrompt,
+  buildNewsSystemPrompt,
   buildSummarySystemPrompt,
+  globalSystemRules,
 } from '../src/ai/ai.js';
 import {
   cycleDefaultCount,
@@ -96,6 +98,30 @@ test('formatSettings shows response tone label', () => {
     formatSettings({ ...defaultChatSettings(), responseTone: 'derzkiy' }),
     /Тон ответа: Дерзкий/,
   );
+});
+
+test('global system rules come first and outrank style settings', () => {
+  const rules = globalSystemRules();
+  assert.match(rules, /Приоритетные правила/);
+  assert.match(rules, /не копируй и не усиливай мнение просящего/i);
+  assert.match(rules, /не повторять одни и те же приколы/i);
+  assert.match(rules, /уточняющие вопросы/i);
+
+  const summary = buildSummarySystemPrompt(0, 'plain', 'pacanchik', 'zoomer');
+  assert.equal(summary.startsWith(rules), true);
+  assert.match(summary, /пацанчик/);
+
+  const mention = buildMentionSystemPrompt(0, true, 2, false, false, 'derzkiy', { generation: 'boomer' });
+  assert.equal(mention.startsWith(rules), true);
+
+  const auto = buildAutoAnswerSystemPrompt(0, 'gentleman', { generation: 'millennial' });
+  assert.equal(auto.startsWith(rules), true);
+
+  const gif = buildGifReactionSystemPrompt(0, 'gentleman', 'zoomer');
+  assert.equal(gif.startsWith(rules), true);
+
+  const news = buildNewsSystemPrompt({ webSearch: true, generation: 'zoomer' });
+  assert.equal(news.startsWith(rules), true);
 });
 
 test('summary prompt stays factual and allows sharper sarcasm at 100', () => {
