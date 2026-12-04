@@ -100,10 +100,23 @@ export function stripBotMention(text: string, username: string, entities: Messag
   return cleaned.replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * «Имя (@username)» when Telegram has a public username, otherwise the display name.
+ * A stored bot label that is already `@username` is left as-is.
+ */
+export function formatAuthorLabel(name: string | null | undefined, username?: string | null): string {
+  const display = (name ?? '').replace(/\s+/g, ' ').trim();
+  const handle = (username ?? '').trim().replace(/^@+/, '');
+  if (!handle) return display || 'Участник';
+  if (display.toLowerCase() === `@${handle.toLowerCase()}`) return `@${handle}`;
+  if (!display) return `@${handle}`;
+  return `${display} (@${handle})`;
+}
+
 function authorOf(message: Message): string {
   if (message.sender_chat?.title) return message.sender_chat.title;
   const name = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(' ');
-  return name || message.from?.username || 'Участник';
+  return formatAuthorLabel(name, message.from?.username);
 }
 
 /** Largest Telegram photo or an image document from a message. */
@@ -200,6 +213,7 @@ export function buildMentionPrompt(
   budgets: MentionPromptBudgets,
   hasImages = false,
   blocks: { recent?: ContextLine[]; aroundQuote?: ContextLine[]; thread?: ContextLine[] } = {},
+  asker?: string,
 ): string {
   const requestRaw = userText.trim()
     || (quoted || hasImages ? 'Опиши и прокомментируй по делу с учётом контекста и изображений.' : '');
@@ -230,12 +244,24 @@ export function buildMentionPrompt(
     const quoteText = truncateText(quoted.text.trim(), budgets.quoteMaxChars);
     if (quoteText) sections.push(`Цитата (${author}):\n${quoteText}`);
   }
-  if (request) sections.push(`Запрос:\n${request}`);
+  if (request) {
+    const who = (asker ?? '').replace(/\s+/g, ' ').trim();
+    sections.push(who ? `Запрос (${who}):\n${request}` : `Запрос:\n${request}`);
+  }
   return sections.join('\n\n');
 }
 
-function toContextLines(rows: { message_id: number; author: string; text: string }[]): ContextLine[] {
-  return rows.map((row) => ({ author: row.author, text: row.text, messageId: row.message_id }));
+function toContextLines(rows: {
+  message_id: number;
+  author: string;
+  text: string;
+  author_username?: string | null;
+}[]): ContextLine[] {
+  return rows.map((row) => ({
+    author: formatAuthorLabel(row.author, row.author_username),
+    text: row.text,
+    messageId: row.message_id,
+  }));
 }
 
 function mimeFromPath(path: string | undefined, fallback = 'image/jpeg') {
@@ -373,7 +399,7 @@ export async function maybeHandleMention(ctx: Context): Promise<boolean> {
       aroundQuoteMaxChars: budgets.aroundQuoteMaxChars,
       threadMaxChars: budgets.threadMaxChars,
     });
-    const prompt = buildMentionPrompt(userText, quoted, budgets, fileIds.length > 0, blocks);
+    const prompt = buildMentionPrompt(userText, quoted, budgets, fileIds.length > 0, blocks, authorOf(message));
 
     let memoryBlock = '';
     try {

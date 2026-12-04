@@ -397,6 +397,7 @@ async function store(ctx: Context) {
   const isAnonymousSenderChat = Boolean(message.sender_chat);
   const isHumanUser = Boolean(message.from && !message.from.is_bot && !isAnonymousSenderChat);
   const authorUserId = isHumanUser ? message.from!.id : null;
+  const authorUsername = isHumanUser ? (message.from!.username?.replace(/^@+/, '').trim() || null) : null;
   const sentAt = new Date(message.date * 1000);
   await saveMessage(message.chat.id, {
     message_id: message.message_id,
@@ -405,6 +406,7 @@ async function store(ctx: Context) {
     sent_at: sentAt,
     message_thread_id: message.message_thread_id ?? null,
     author_user_id: authorUserId,
+    author_username: authorUsername,
     reply_to_message_id: message.reply_to_message?.message_id ?? null,
   });
   if (isHumanUser && authorUserId != null) {

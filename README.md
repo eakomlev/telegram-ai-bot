@@ -25,7 +25,7 @@
 
 6. Добавьте бота в группу, предупредите участников о сохранении сообщений и передаче выбранной переписки в OpenAI. Отправьте несколько сообщений, затем `/summary` от аккаунта администратора.
 
-Схема БД применяется SQL-миграциями при старте (`src/core/migrate.ts`, baseline `001_baseline.sql`, далее `002_drop_personalization.sql`, `003_chat_memory.sql`, `004_drop_gallery.sql` и `005_generation.sql`). Новые изменения — следующие `NNN_….sql` в `src/core/migrations/`; `npm run build` копирует SQL в `dist`. Volume `postgres_data` при обычном `down` не стирается. Postgres наружу не публикуется. Перед первым запуском удалите старый webhook, если он был установлен другим приложением.
+Схема БД применяется SQL-миграциями при старте (`src/core/migrate.ts`, baseline `001_baseline.sql`, далее `002_drop_personalization.sql`, `003_chat_memory.sql`, `004_drop_gallery.sql`, `005_generation.sql` и `006_author_username.sql`). Новые изменения — следующие `NNN_….sql` в `src/core/migrations/`; `npm run build` копирует SQL в `dist`. Volume `postgres_data` при обычном `down` не стирается. Postgres наружу не публикуется. Перед первым запуском удалите старый webhook, если он был установлен другим приложением.
 
 ## Архитектура кода
 

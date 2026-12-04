@@ -719,16 +719,18 @@ export async function deleteVideoCache(sourceUrl: string) {
 
 export async function saveMessage(chatId: number, message: ChatMessage) {
   await pool.query(`INSERT INTO messages (
-      chat_id, message_id, author, text, sent_at, message_thread_id, is_bot, author_user_id, reply_to_message_id
+      chat_id, message_id, author, text, sent_at, message_thread_id, is_bot, author_user_id, reply_to_message_id,
+      author_username
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
     ON CONFLICT (chat_id, message_id) DO UPDATE SET
       author = EXCLUDED.author,
       text = EXCLUDED.text,
       message_thread_id = EXCLUDED.message_thread_id,
       is_bot = EXCLUDED.is_bot,
       author_user_id = EXCLUDED.author_user_id,
-      reply_to_message_id = EXCLUDED.reply_to_message_id`,
+      reply_to_message_id = EXCLUDED.reply_to_message_id,
+      author_username = EXCLUDED.author_username`,
   [
     String(chatId),
     message.message_id,
@@ -739,6 +741,7 @@ export async function saveMessage(chatId: number, message: ChatMessage) {
     message.is_bot ?? false,
     message.author_user_id ?? null,
     message.reply_to_message_id ?? null,
+    message.author_username ?? null,
   ]);
 }
 
@@ -782,7 +785,7 @@ export async function selectPrecedingMessages(params: {
 }): Promise<ChatMessage[]> {
   if (params.maxMessages <= 0) return [];
   const result = await pool.query<ChatMessage>(`
-    SELECT message_id, author, text, sent_at, message_thread_id
+    SELECT message_id, author, text, sent_at, message_thread_id, author_username
     FROM messages
     WHERE chat_id = $1
       AND message_id < $2
@@ -953,7 +956,7 @@ export async function deleteMessage(chatId: number, messageId: number) {
   await pool.query('DELETE FROM messages WHERE chat_id = $1 AND message_id = $2', [String(chatId), messageId]);
 }
 
-const MESSAGE_COLUMNS = `message_id, author, text, sent_at, message_thread_id, is_bot, author_user_id, reply_to_message_id`;
+const MESSAGE_COLUMNS = `message_id, author, text, sent_at, message_thread_id, is_bot, author_user_id, reply_to_message_id, author_username`;
 
 /** Reply parent stored for one message, or null when the row or parent is absent. */
 export async function selectMessageReplyParent(chatId: number, messageId: number): Promise<number | null> {

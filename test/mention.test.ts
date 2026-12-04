@@ -8,6 +8,7 @@ import {
   messageAddressesBot,
   messageMentionsBot,
   messageRepliesToBot,
+  formatAuthorLabel,
   quotedContext,
   setBotIdentity,
   stripBotMention,
@@ -238,6 +239,46 @@ test('quotedContext reads caption text and keeps image-only quotes', () => {
   assert.equal(quotedContext({ photo: [] } as unknown as Message), undefined);
 });
 
+test('formatAuthorLabel keeps the name and adds @username when both exist', () => {
+  assert.equal(formatAuthorLabel('Аня', 'anya'), 'Аня (@anya)');
+  assert.equal(formatAuthorLabel('Аня Петрова', '@anya'), 'Аня Петрова (@anya)');
+  assert.equal(formatAuthorLabel('Аня', null), 'Аня');
+  assert.equal(formatAuthorLabel('', 'anya'), '@anya');
+  assert.equal(formatAuthorLabel('@summarybot', null), '@summarybot');
+  assert.equal(formatAuthorLabel('@summarybot', 'summarybot'), '@summarybot');
+  assert.equal(formatAuthorLabel('', null), 'Участник');
+});
+
+test('quotedContext labels a person as Name (@username)', () => {
+  assert.deepEqual(
+    quotedContext({
+      text: 'сделаем завтра',
+      from: { id: 1, is_bot: false, first_name: 'Аня', last_name: 'Петрова', username: 'anya' },
+    } as Message),
+    { author: 'Аня Петрова (@anya)', text: 'сделаем завтра' },
+  );
+  assert.deepEqual(
+    quotedContext({
+      text: 'без ника',
+      from: { id: 1, is_bot: false, first_name: 'Аня' },
+    } as Message),
+    { author: 'Аня', text: 'без ника' },
+  );
+});
+
+test('structured mention prompt names the asker', () => {
+  const prompt = buildMentionPrompt(
+    'что она имела в виду?',
+    { author: 'Аня (@anya)', text: 'Сделаем завтра' },
+    defaultBudgets(),
+    false,
+    {},
+    'Боря (@borya)',
+  );
+  assert.match(prompt, /Цитата \(Аня \(@anya\)\):/);
+  assert.match(prompt, /Запрос \(Боря \(@borya\)\):\nчто она имела в виду\?/);
+});
+
 test('quotedContext labels our bot reply with @username, not BotFather display name', () => {
   assert.deepEqual(
     quotedContext({
@@ -329,11 +370,14 @@ test('mention system prompt explains context blocks and does not sound like supp
   assert.match(plain, /Ветка обсуждения/);
   assert.match(plain, /Запрос/);
   assert.match(plain, /Цитата/);
+  assert.match(plain, /@username/);
+  assert.match(plain, /одинаковые имена/i);
   assert.match(plain, /собственные более ранние ответы/i);
   const meme = buildMentionSystemPrompt(0, true, 2, false, true);
   assert.match(meme, /Контекст \(недавние сообщения\)/);
   assert.match(meme, /Контекст \(рядом с цитатой\)/);
   assert.match(meme, /Ветка обсуждения/);
+  assert.match(meme, /@username/);
   assert.match(meme, /собственные более ранние ответы/i);
   assert.match(meme, /мем/i);
   assert.match(meme, /Если сообщение пользователя начинается с блока «Память чата»/);

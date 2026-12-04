@@ -51,6 +51,7 @@ try {
     '003_chat_memory',
     '004_drop_gallery',
     '005_generation',
+    '006_author_username',
   ]);
   const galleryColumn = await pool.query(
     `SELECT column_name FROM information_schema.columns
@@ -70,17 +71,26 @@ try {
     '003_chat_memory',
     '004_drop_gallery',
     '005_generation',
+    '006_author_username',
   ]);
 
   await pool.query('DELETE FROM messages WHERE chat_id = ANY($1::bigint[])', [[chatA, chatB]]);
   await pool.query('DELETE FROM summary_requests WHERE chat_id = ANY($1::bigint[])', [[chatA, chatB]]);
-  const row = (id: number, text: string, ageHours = 0, threadId: number | null = null, isBot = false) => ({
+  const row = (
+    id: number,
+    text: string,
+    ageHours = 0,
+    threadId: number | null = null,
+    isBot = false,
+    authorUsername: string | null = null,
+  ) => ({
     message_id: id,
     author: isBot ? '@summary_bot' : 'Тест',
     text,
     sent_at: new Date(Date.now() - ageHours * 3600000),
     message_thread_id: threadId,
     is_bot: isBot,
+    author_username: authorUsername,
   });
   await saveMessage(chatA, row(1, 'old', 48));
   await saveMessage(chatA, row(2, 'original', 1));
@@ -90,7 +100,7 @@ try {
   await saveMessage(chatA, row(4, 'expired', 24 * 31));
   await saveMessage(chatA, row(10, 'topic-a-1', 0.1, 7));
   await saveMessage(chatA, row(11, 'topic-b', 0.05, 8));
-  await saveMessage(chatA, row(12, 'topic-a-2', 0.02, 7));
+  await saveMessage(chatA, row(12, 'topic-a-2', 0.02, 7, false, 'anya'));
   await saveMessage(chatA, row(13, 'bot reply in topic', 0.01, 7, true));
   await saveMessage(chatA, row(15, 'question-in-topic', 0, 7));
   await persistBotMessage(
@@ -132,6 +142,8 @@ try {
     });
     // Preceding context includes bot replies.
     assert.deepEqual(preceding.map((r) => r.text), ['topic-a-1', 'topic-a-2', 'bot reply in topic']);
+    assert.equal(preceding.find((r) => r.text === 'topic-a-2')?.author_username, 'anya');
+    assert.equal(preceding.find((r) => r.text === 'topic-a-1')?.author_username ?? null, null);
     const afterPersist = await selectPrecedingMessages({
       chatId: chatA,
       beforeMessageId: 99,
